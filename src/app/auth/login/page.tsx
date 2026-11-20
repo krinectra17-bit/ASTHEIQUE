@@ -51,8 +51,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-[75vh] flex items-center justify-center px-4 py-16 bg-aesthique-cream">
-      <div className="w-full max-w-md bg-white border border-aesthique-beige p-8 shadow-luxury space-y-6">
+    <div className="min-h-[75vh] flex items-center justify-center px-4 py-16 bg-aesthique-cream/40">
+      <div className="w-full max-w-md bg-white border border-aesthique-beige/80 rounded-2xl p-8 shadow-card space-y-6">
         <div className="text-center space-y-2">
           <div className="relative w-12 h-12 mx-auto">
             <Image
@@ -72,14 +72,14 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
             <span>{success}</span>
           </div>
@@ -97,7 +97,7 @@ export default function LoginPage() {
                 placeholder="patron@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-aesthique-ivory border border-aesthique-beige p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9"
+                className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9 transition-colors"
               />
               <Mail className="w-4 h-4 text-aesthique-copper absolute left-3 top-1/2 -translate-y-1/2" />
             </div>
@@ -122,7 +122,7 @@ export default function LoginPage() {
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-aesthique-ivory border border-aesthique-beige p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9"
+                className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9 transition-colors"
               />
               <Lock className="w-4 h-4 text-aesthique-copper absolute left-3 top-1/2 -translate-y-1/2" />
             </div>
@@ -133,14 +133,14 @@ export default function LoginPage() {
             variant="primary"
             size="md"
             isLoading={isLoading}
-            className="w-full flex items-center justify-center gap-2"
+            className="w-full rounded-full flex items-center justify-center gap-2 py-3"
           >
             <span>Sign In</span>
             <ArrowRight className="w-4 h-4 text-aesthique-gold" />
           </Button>
         </form>
 
-        <div className="pt-4 border-t border-aesthique-beige text-center text-xs text-aesthique-espresso/70">
+        <div className="pt-4 border-t border-aesthique-beige/60 text-center text-xs text-aesthique-espresso/70">
           <span>New to AESTHIQUE? </span>
           <Link
             href="/auth/register"

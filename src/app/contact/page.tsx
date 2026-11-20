@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Mail, Phone, MapPin, Clock, CheckCircle2, Sparkles } from 'lucide-react';
+import { Mail, Phone, MapPin, Clock, CheckCircle2, Sparkles, Send } from 'lucide-react';
 
 export default function ContactPage() {
   const [formData, setFormData] = useState({
@@ -39,9 +39,9 @@ export default function ContactPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         {/* Left Form (7 Cols) */}
-        <div className="lg:col-span-7 bg-white border border-aesthique-beige p-6 sm:p-8 shadow-sm">
+        <div className="lg:col-span-7 bg-white border border-aesthique-beige/80 rounded-2xl p-6 sm:p-8 shadow-card">
           {submitted ? (
             <div className="py-12 text-center space-y-4">
               <div className="w-14 h-14 mx-auto rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
@@ -50,15 +50,17 @@ export default function ContactPage() {
               <h2 className="font-editorial text-2xl font-bold text-aesthique-espresso">
                 Message Received
               </h2>
-              <p className="text-xs text-aesthique-espresso/70 max-w-sm mx-auto">
+              <p className="text-xs text-aesthique-espresso/70 max-w-sm mx-auto leading-relaxed">
                 Thank you for reaching out. A concierge specialist will respond to {formData.email} within 24 business hours.
               </p>
-              <button
-                onClick={() => setSubmitted(false)}
-                className="text-xs uppercase tracking-wider text-aesthique-copper font-semibold hover:underline pt-2"
-              >
-                Send Another Inquiry
-              </button>
+              <div className="pt-2">
+                <button
+                  onClick={() => setSubmitted(false)}
+                  className="text-xs uppercase tracking-wider text-aesthique-copper font-semibold hover:underline"
+                >
+                  Send Another Inquiry
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
@@ -73,7 +75,7 @@ export default function ContactPage() {
                     placeholder="Ananya Sharma"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full bg-aesthique-ivory border border-aesthique-beige p-2.5 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                    className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold transition-colors"
                   />
                 </div>
                 <div>
@@ -86,7 +88,7 @@ export default function ContactPage() {
                     placeholder="patron@example.com"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full bg-aesthique-ivory border border-aesthique-beige p-2.5 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                    className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold transition-colors"
                   />
                 </div>
               </div>
@@ -101,7 +103,7 @@ export default function ContactPage() {
                     placeholder="+91 98765 43210"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full bg-aesthique-ivory border border-aesthique-beige p-2.5 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                    className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold transition-colors"
                   />
                 </div>
                 <div>
@@ -113,7 +115,7 @@ export default function ContactPage() {
                     placeholder="e.g. AES-2026-XXXXX"
                     value={formData.orderNumber}
                     onChange={(e) => setFormData({ ...formData, orderNumber: e.target.value })}
-                    className="w-full bg-aesthique-ivory border border-aesthique-beige p-2.5 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                    className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold transition-colors"
                   />
                 </div>
               </div>
@@ -125,7 +127,7 @@ export default function ContactPage() {
                 <select
                   value={formData.subject}
                   onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-                  className="w-full bg-aesthique-ivory border border-aesthique-beige p-2.5 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold uppercase tracking-wider"
+                  className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold uppercase tracking-wider cursor-pointer transition-colors"
                 >
                   <option value="General Inquiry">General Product Inquiry</option>
                   <option value="Order Tracking & Logistics">Order Tracking & Logistics</option>
@@ -145,62 +147,73 @@ export default function ContactPage() {
                   placeholder="How may our studio team assist you today?"
                   value={formData.message}
                   onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                  className="w-full bg-aesthique-ivory border border-aesthique-beige p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                  className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold transition-colors"
                 />
               </div>
 
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                isLoading={loading}
-                className="w-full sm:w-auto"
-              >
-                Submit Message
-              </Button>
+              <div className="pt-2">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  isLoading={loading}
+                  className="w-full sm:w-auto rounded-full px-8 flex items-center justify-center gap-2"
+                >
+                  <Send className="w-3.5 h-3.5 text-aesthique-gold" />
+                  <span>Submit Inquiry</span>
+                </Button>
+              </div>
             </form>
           )}
         </div>
 
         {/* Right Info (5 Cols) */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="bg-white border border-aesthique-beige p-6 space-y-4 shadow-sm text-xs">
-            <h3 className="font-editorial text-base font-bold text-aesthique-espresso border-b border-aesthique-beige pb-3">
+          <div className="bg-white border border-aesthique-beige/80 rounded-2xl p-6 sm:p-7 space-y-5 shadow-card text-xs">
+            <h3 className="font-editorial text-base font-bold text-aesthique-espresso border-b border-aesthique-beige/80 pb-3">
               Direct Channels
             </h3>
 
             <div className="space-y-4 text-aesthique-espresso/80">
               <div className="flex items-start gap-3">
-                <Mail className="w-4 h-4 text-aesthique-copper mt-0.5 flex-shrink-0" />
+                <div className="w-8 h-8 rounded-full bg-aesthique-ivory flex items-center justify-center flex-shrink-0 text-aesthique-copper">
+                  <Mail className="w-4 h-4" />
+                </div>
                 <div>
                   <span className="font-semibold text-aesthique-espresso block">Email Concierge</span>
-                  <span>concierge@aesthique.com</span>
-                  <p className="text-[10px] text-aesthique-espresso/60">Response within 24 hours</p>
+                  <span className="text-aesthique-espresso/90">concierge@aesthique.com</span>
+                  <p className="text-[10px] text-aesthique-espresso/60">Response within 24 business hours</p>
                 </div>
               </div>
 
               <div className="flex items-start gap-3">
-                <Phone className="w-4 h-4 text-aesthique-copper mt-0.5 flex-shrink-0" />
+                <div className="w-8 h-8 rounded-full bg-aesthique-ivory flex items-center justify-center flex-shrink-0 text-aesthique-copper">
+                  <Phone className="w-4 h-4" />
+                </div>
                 <div>
                   <span className="font-semibold text-aesthique-espresso block">Telephone & WhatsApp</span>
-                  <span>+91 98710 24500</span>
-                  <p className="text-[10px] text-aesthique-espresso/60">Mon - Sat, 10:00 AM - 7:00 PM IST</p>
+                  <span className="text-aesthique-espresso/90">+91 98710 24500</span>
+                  <p className="text-[10px] text-aesthique-espresso/60">Mon &ndash; Sat, 10:00 AM &ndash; 7:00 PM IST</p>
                 </div>
               </div>
 
               <div className="flex items-start gap-3">
-                <MapPin className="w-4 h-4 text-aesthique-copper mt-0.5 flex-shrink-0" />
+                <div className="w-8 h-8 rounded-full bg-aesthique-ivory flex items-center justify-center flex-shrink-0 text-aesthique-copper">
+                  <MapPin className="w-4 h-4" />
+                </div>
                 <div>
                   <span className="font-semibold text-aesthique-espresso block">Studio Headquarters</span>
-                  <span>AESTHIQUE Lifestyle Studio, Vasant Vihar, New Delhi - 110057, India</span>
+                  <span className="text-aesthique-espresso/90">AESTHIQUE Lifestyle Studio, Vasant Vihar, New Delhi &ndash; 110057, India</span>
                 </div>
               </div>
 
               <div className="flex items-start gap-3">
-                <Clock className="w-4 h-4 text-aesthique-copper mt-0.5 flex-shrink-0" />
+                <div className="w-8 h-8 rounded-full bg-aesthique-ivory flex items-center justify-center flex-shrink-0 text-aesthique-copper">
+                  <Clock className="w-4 h-4" />
+                </div>
                 <div>
                   <span className="font-semibold text-aesthique-espresso block">Dispatch Hours</span>
-                  <span>Orders dispatched daily at 2:00 PM IST (excluding Sundays & National Holidays).</span>
+                  <span className="text-aesthique-espresso/90">Orders dispatched daily at 2:00 PM IST (excluding Sundays & National Holidays).</span>
                 </div>
               </div>
             </div>

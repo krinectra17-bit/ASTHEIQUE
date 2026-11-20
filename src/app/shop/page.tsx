@@ -4,7 +4,16 @@ import React, { useState, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { CATEGORIES, PRODUCTS } from '@/lib/data/mock-catalog';
 import { ProductCard } from '@/components/storefront/product-card';
-import { SlidersHorizontal, X, Sparkles, Search } from 'lucide-react';
+import {
+  SlidersHorizontal,
+  X,
+  Sparkles,
+  Search,
+  Grid3X3,
+  Grid2X2,
+  ArrowUpDown,
+  Check,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function ShopCatalogContent() {
@@ -19,6 +28,7 @@ function ShopCatalogContent() {
   const [sortBy, setSortBy] = useState<string>(initialSort);
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+  const [gridColumns, setGridColumns] = useState<3 | 4>(4);
 
   // Filter & Sort calculation
   const filteredProducts = useMemo(() => {
@@ -76,92 +86,190 @@ function ShopCatalogContent() {
     setSortBy('featured');
   };
 
+  const currentCategoryObj = CATEGORIES.find((c) => c.slug === selectedCategory);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 space-y-8">
       {/* Editorial Page Header */}
-      <div className="border-b border-aesthique-beige pb-6 space-y-2">
-        <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.25em] text-aesthique-copper font-semibold">
-          <Sparkles className="w-3.5 h-3.5 text-aesthique-gold" />
-          <span>Complete Catalog</span>
+      <div className="border-b border-[#E9DFD2] pb-6 space-y-2">
+        <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.25em] text-[#B97852] font-semibold">
+          <Sparkles className="w-3.5 h-3.5 text-[#C99A68]" />
+          <span>Curated Catalogue</span>
         </div>
-        <h1 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-bold text-aesthique-espresso">
-          The Full Collection
+        <h1 className="font-editorial text-3xl sm:text-4xl lg:text-5xl font-bold text-[#30251F]">
+          {selectedCategory === 'all'
+            ? 'The Complete Collection'
+            : currentCategoryObj?.name || 'Curated Category'}
         </h1>
-        <p className="text-xs sm:text-sm text-aesthique-espresso/70 max-w-2xl">
-          Discover our entire selection of artisanal homeware, kitchen craft, grounding textiles, and everyday luxuries.
+        <p className="text-xs sm:text-sm text-[#30251F]/70 max-w-2xl leading-relaxed">
+          {selectedCategory === 'all'
+            ? 'Explore our full spectrum of hand-thrown stoneware ceramics, French waffle linens, solid brass pour-overs, and everyday luxuries.'
+            : currentCategoryObj?.description || 'Thoughtfully selected pieces created for mindful everyday living.'}
         </p>
       </div>
 
-      {/* Control Bar: Filters, Search & Sorting */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-white p-4 border border-aesthique-beige/70 shadow-sm">
-        {/* Left: Filter Toggle & Clear */}
-        <div className="flex items-center gap-3">
+      {/* Horizontal Category Navigation Scroll Pills */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2">
+        <button
+          onClick={() => setSelectedCategory('all')}
+          className={cn(
+            'px-4 py-2 rounded-full text-xs uppercase tracking-wider font-semibold whitespace-nowrap transition-all focus:outline-none flex-shrink-0',
+            selectedCategory === 'all'
+              ? 'bg-[#1C1613] text-[#FAF7F2] shadow-sm'
+              : 'bg-white border border-[#E9DFD2] text-[#30251F]/70 hover:text-[#30251F] hover:border-[#C99A68]'
+          )}
+        >
+          All Items ({PRODUCTS.length})
+        </button>
+        {CATEGORIES.map((cat) => {
+          const count = PRODUCTS.filter((p) => p.categorySlug === cat.slug).length;
+          return (
+            <button
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.slug)}
+              className={cn(
+                'px-4 py-2 rounded-full text-xs uppercase tracking-wider font-semibold whitespace-nowrap transition-all focus:outline-none flex-shrink-0',
+                selectedCategory === cat.slug
+                  ? 'bg-[#1C1613] text-[#FAF7F2] shadow-sm'
+                  : 'bg-white border border-[#E9DFD2] text-[#30251F]/70 hover:text-[#30251F] hover:border-[#C99A68]'
+              )}
+            >
+              {cat.name} {count > 0 && `(${count})`}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Control Toolbar: Filter Trigger, Search & Sort */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E9DFD2] shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        {/* Left: Filter Toggle & Active Tag Chips */}
+        <div className="flex items-center flex-wrap gap-2.5">
           <button
             onClick={() => setIsFilterDrawerOpen(true)}
-            className="inline-flex items-center gap-2 bg-aesthique-ivory border border-aesthique-beige px-4 py-2 text-xs uppercase tracking-wider font-semibold text-aesthique-espresso hover:border-aesthique-gold transition-colors"
+            className="inline-flex items-center gap-2 bg-[#FAF7F2] border border-[#E9DFD2] px-3.5 py-2 rounded-lg text-xs uppercase tracking-wider font-semibold text-[#30251F] hover:border-[#C99A68] transition-colors"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-aesthique-copper" />
-            <span>Filters</span>
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#B97852]" />
+            <span>Filter</span>
             {activeFiltersCount > 0 && (
-              <span className="w-4 h-4 bg-aesthique-copper text-white rounded-full text-[9px] flex items-center justify-center font-bold">
+              <span className="w-4 h-4 bg-[#B97852] text-white rounded-full text-[9px] flex items-center justify-center font-bold">
                 {activeFiltersCount}
               </span>
             )}
           </button>
 
+          {/* Active Filter Chips */}
+          {selectedCategory !== 'all' && (
+            <span className="inline-flex items-center gap-1.5 bg-[#FAF7F2] text-[#30251F] text-[11px] px-2.5 py-1 rounded-full border border-[#E9DFD2]">
+              <span>{currentCategoryObj?.name}</span>
+              <button
+                onClick={() => setSelectedCategory('all')}
+                className="hover:text-red-700"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          )}
+
+          {priceRange !== 'all' && (
+            <span className="inline-flex items-center gap-1.5 bg-[#FAF7F2] text-[#30251F] text-[11px] px-2.5 py-1 rounded-full border border-[#E9DFD2]">
+              <span>
+                {priceRange === 'under-1500'
+                  ? '< ₹1,500'
+                  : priceRange === '1500-3000'
+                  ? '₹1.5k - ₹3k'
+                  : '> ₹3,000'}
+              </span>
+              <button
+                onClick={() => setPriceRange('all')}
+                className="hover:text-red-700"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          )}
+
+          {inStockOnly && (
+            <span className="inline-flex items-center gap-1.5 bg-[#FAF7F2] text-[#30251F] text-[11px] px-2.5 py-1 rounded-full border border-[#E9DFD2]">
+              <span>In-Stock Only</span>
+              <button
+                onClick={() => setInStockOnly(false)}
+                className="hover:text-red-700"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          )}
+
           {activeFiltersCount > 0 && (
             <button
               onClick={clearFilters}
-              className="text-xs text-aesthique-copper hover:underline uppercase tracking-wider font-semibold flex items-center gap-1"
+              className="text-xs text-[#B97852] hover:underline font-semibold ml-1"
             >
-              <X className="w-3 h-3" />
-              <span>Clear All</span>
+              Clear All
             </button>
           )}
         </div>
 
         {/* Center: Live Catalog Search */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-3.5 h-3.5 text-aesthique-espresso/40 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="relative flex-1 max-w-sm">
+          <Search className="w-3.5 h-3.5 text-[#30251F]/40 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by title, material, or SKU..."
+            placeholder="Search this collection..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-aesthique-ivory/60 border border-aesthique-beige pl-9 pr-8 py-2 text-xs text-aesthique-espresso placeholder:text-aesthique-espresso/40 focus:outline-none focus:border-aesthique-gold transition-colors"
+            className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg pl-9 pr-8 py-2 text-xs text-[#30251F] placeholder:text-[#30251F]/40 focus:outline-none focus:border-[#C99A68] transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-aesthique-espresso/40 hover:text-aesthique-espresso"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#30251F]/40 hover:text-[#30251F]"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
 
-        {/* Right: Count & Sorting */}
+        {/* Right: Results Count & Sorting */}
         <div className="flex items-center justify-between sm:justify-end gap-3 text-xs">
-          <span className="text-aesthique-espresso/60 hidden sm:inline">
-            Showing <strong className="text-aesthique-espresso">{filteredProducts.length}</strong> items
+          <span className="text-[#30251F]/60 hidden lg:inline">
+            Showing <strong className="text-[#30251F]">{filteredProducts.length}</strong> pieces
           </span>
 
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="sortSelect"
-              className="text-aesthique-espresso/70 uppercase tracking-wider text-[11px] font-medium"
+          {/* Desktop Grid Layout Switcher */}
+          <div className="hidden sm:flex items-center border border-[#E9DFD2] rounded-lg p-0.5 bg-[#FAF7F2]">
+            <button
+              onClick={() => setGridColumns(3)}
+              className={cn(
+                'p-1.5 rounded transition-colors',
+                gridColumns === 3 ? 'bg-white shadow-sm text-[#30251F]' : 'text-[#30251F]/40 hover:text-[#30251F]'
+              )}
+              title="3 Columns"
             >
-              Sort By:
-            </label>
+              <Grid2X2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setGridColumns(4)}
+              className={cn(
+                'p-1.5 rounded transition-colors',
+                gridColumns === 4 ? 'bg-white shadow-sm text-[#30251F]' : 'text-[#30251F]/40 hover:text-[#30251F]'
+              )}
+              title="4 Columns"
+            >
+              <Grid3X3 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
             <select
               id="sortSelect"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="bg-aesthique-ivory border border-aesthique-beige px-3 py-2 text-xs text-aesthique-espresso font-medium focus:outline-none focus:border-aesthique-gold uppercase tracking-wider"
+              className="bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg px-3 py-2 text-xs text-[#30251F] font-semibold focus:outline-none focus:border-[#C99A68] uppercase tracking-wider"
             >
               <option value="featured">Featured Curations</option>
-              <option value="newest">Newest First</option>
-              <option value="bestseller">Bestsellers</option>
+              <option value="newest">Newest Arrivals</option>
+              <option value="bestseller">Bestselling First</option>
               <option value="price-low">Price: Low to High</option>
               <option value="price-high">Price: High to Low</option>
             </select>
@@ -171,45 +279,53 @@ function ShopCatalogContent() {
 
       {/* Main Catalog Grid */}
       {filteredProducts.length === 0 ? (
-        <div className="py-20 text-center bg-white border border-aesthique-beige p-8 space-y-4">
-          <h3 className="font-editorial text-xl font-semibold text-aesthique-espresso">
-            No essentials match your filter criteria
+        <div className="py-20 text-center bg-white border border-[#E9DFD2] rounded-xl p-8 space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[#FAF7F2] flex items-center justify-center text-[#B97852]">
+            <Search className="w-6 h-6 stroke-[1.5]" />
+          </div>
+          <h3 className="font-editorial text-xl font-semibold text-[#30251F]">
+            No essentials match your current criteria
           </h3>
-          <p className="text-xs text-aesthique-espresso/60 max-w-sm mx-auto">
-            Try adjusting your search query, price range, or selected collection.
+          <p className="text-xs text-[#30251F]/60 max-w-sm mx-auto">
+            Try adjusting your search query, price filter, or selected living space.
           </p>
           <button
             onClick={clearFilters}
-            className="inline-flex bg-aesthique-espresso text-aesthique-ivory text-xs uppercase tracking-widest px-6 py-3 font-semibold hover:bg-black transition-colors"
+            className="inline-flex bg-[#1C1613] text-[#FAF7F2] text-xs uppercase tracking-widest px-6 py-3 rounded-lg font-semibold hover:bg-black transition-colors"
           >
             Reset All Filters
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div
+          className={cn(
+            'grid grid-cols-2 gap-4 sm:gap-6 animate-fadeIn',
+            gridColumns === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+          )}
+        >
           {filteredProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
       )}
 
-      {/* Filter Modal / Drawer */}
+      {/* Filter Side Drawer */}
       {isFilterDrawerOpen && (
         <div className="fixed inset-0 z-50 overflow-hidden">
           <div
             onClick={() => setIsFilterDrawerOpen(false)}
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fadeIn"
           />
           <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-            <div className="w-screen max-w-xs bg-white shadow-2xl p-6 flex flex-col justify-between overflow-y-auto">
+            <div className="w-screen max-w-xs bg-white shadow-2xl p-6 flex flex-col justify-between overflow-y-auto rounded-l-2xl animate-slideUp">
               <div className="space-y-6">
-                <div className="flex items-center justify-between pb-4 border-b border-aesthique-beige">
-                  <h3 className="font-editorial text-lg font-bold text-aesthique-espresso">
-                    Refine Selection
+                <div className="flex items-center justify-between pb-4 border-b border-[#E9DFD2]">
+                  <h3 className="font-editorial text-lg font-bold text-[#30251F]">
+                    Refine Collection
                   </h3>
                   <button
                     onClick={() => setIsFilterDrawerOpen(false)}
-                    className="p-1 text-aesthique-espresso/60 hover:text-aesthique-espresso"
+                    className="p-1 text-[#30251F]/60 hover:text-[#30251F]"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -217,17 +333,17 @@ function ShopCatalogContent() {
 
                 {/* Categories */}
                 <div className="space-y-2">
-                  <h4 className="text-xs uppercase tracking-widest font-semibold text-aesthique-copper">
-                    Collection
+                  <h4 className="text-xs uppercase tracking-widest font-semibold text-[#B97852]">
+                    Living Space
                   </h4>
                   <div className="space-y-1">
                     <button
                       onClick={() => setSelectedCategory('all')}
                       className={cn(
-                        'block w-full text-left text-xs py-1.5 px-2 transition-colors',
+                        'block w-full text-left text-xs py-2 px-2.5 rounded transition-colors',
                         selectedCategory === 'all'
-                          ? 'bg-aesthique-ivory text-aesthique-copper font-semibold'
-                          : 'text-aesthique-espresso/80 hover:text-aesthique-copper'
+                          ? 'bg-[#FAF7F2] text-[#B97852] font-semibold'
+                          : 'text-[#30251F]/80 hover:text-[#B97852]'
                       )}
                     >
                       All Collections ({PRODUCTS.length})
@@ -239,14 +355,14 @@ function ShopCatalogContent() {
                           key={cat.id}
                           onClick={() => setSelectedCategory(cat.slug)}
                           className={cn(
-                            'block w-full text-left text-xs py-1.5 px-2 transition-colors flex justify-between',
+                            'block w-full text-left text-xs py-2 px-2.5 rounded transition-colors flex justify-between',
                             selectedCategory === cat.slug
-                              ? 'bg-aesthique-ivory text-aesthique-copper font-semibold'
-                              : 'text-aesthique-espresso/80 hover:text-aesthique-copper'
+                              ? 'bg-[#FAF7F2] text-[#B97852] font-semibold'
+                              : 'text-[#30251F]/80 hover:text-[#B97852]'
                           )}
                         >
                           <span>{cat.name}</span>
-                          <span className="text-[10px] text-aesthique-espresso/50">({count})</span>
+                          <span className="text-[10px] text-[#30251F]/50">({count})</span>
                         </button>
                       );
                     })}
@@ -254,25 +370,25 @@ function ShopCatalogContent() {
                 </div>
 
                 {/* Price Range */}
-                <div className="space-y-2 pt-4 border-t border-aesthique-beige">
-                  <h4 className="text-xs uppercase tracking-widest font-semibold text-aesthique-copper">
-                    Price Range
+                <div className="space-y-2 pt-4 border-t border-[#E9DFD2]">
+                  <h4 className="text-xs uppercase tracking-widest font-semibold text-[#B97852]">
+                    Price Budget
                   </h4>
                   <div className="space-y-1 text-xs">
                     {[
-                      { id: 'all', label: 'All Prices' },
+                      { id: 'all', label: 'All Budgets' },
                       { id: 'under-1500', label: 'Under ₹1,500' },
                       { id: '1500-3000', label: '₹1,500 - ₹3,000' },
-                      { id: 'above-3000', label: 'Over ₹3,000' },
+                      { id: 'above-3000', label: 'Above ₹3,000' },
                     ].map((range) => (
                       <button
                         key={range.id}
                         onClick={() => setPriceRange(range.id)}
                         className={cn(
-                          'block w-full text-left py-1.5 px-2 transition-colors',
+                          'block w-full text-left py-2 px-2.5 rounded transition-colors',
                           priceRange === range.id
-                            ? 'bg-aesthique-ivory text-aesthique-copper font-semibold'
-                            : 'text-aesthique-espresso/80 hover:text-aesthique-copper'
+                            ? 'bg-[#FAF7F2] text-[#B97852] font-semibold'
+                            : 'text-[#30251F]/80 hover:text-[#B97852]'
                         )}
                       >
                         {range.label}
@@ -282,24 +398,24 @@ function ShopCatalogContent() {
                 </div>
 
                 {/* In Stock Toggle */}
-                <div className="pt-4 border-t border-aesthique-beige flex items-center justify-between">
-                  <span className="text-xs uppercase tracking-wider font-medium text-aesthique-espresso">
+                <div className="pt-4 border-t border-[#E9DFD2] flex items-center justify-between">
+                  <span className="text-xs uppercase tracking-wider font-medium text-[#30251F]">
                     In-Stock Items Only
                   </span>
                   <input
                     type="checkbox"
                     checked={inStockOnly}
                     onChange={(e) => setInStockOnly(e.target.checked)}
-                    className="w-4 h-4 accent-aesthique-gold cursor-pointer"
+                    className="w-4 h-4 accent-[#C99A68] cursor-pointer"
                   />
                 </div>
               </div>
 
               {/* Drawer Apply Button */}
-              <div className="pt-6 border-t border-aesthique-beige">
+              <div className="pt-6 border-t border-[#E9DFD2]">
                 <button
                   onClick={() => setIsFilterDrawerOpen(false)}
-                  className="w-full bg-aesthique-espresso text-aesthique-ivory text-xs uppercase tracking-widest font-semibold py-3 hover:bg-black transition-colors"
+                  className="w-full bg-[#1C1613] text-[#FAF7F2] text-xs uppercase tracking-widest font-semibold py-3.5 rounded-lg hover:bg-black transition-colors"
                 >
                   View {filteredProducts.length} Results
                 </button>
@@ -316,7 +432,7 @@ export default function ShopAllPage() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-xs text-aesthique-espresso/60 uppercase tracking-widest">
+        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-xs text-[#30251F]/60 uppercase tracking-widest">
           Loading catalog...
         </div>
       }

@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { Product } from '@/types';
 import { useStore } from '@/context/store-context';
 import { formatPrice, calculateDiscount } from '@/lib/utils';
-import { Heart, ShoppingBag, Star } from 'lucide-react';
+import { Heart, ShoppingBag, Star, Check, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface ProductCardProps {
@@ -17,141 +17,209 @@ export interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
   const { addToCart, toggleWishlist, isInWishlist } = useStore();
   const [isHovered, setIsHovered] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
 
   const isWishlisted = isInWishlist(product.id);
   const discountPercent = calculateDiscount(product.regularPrice, product.salePrice);
   const secondaryImage = product.galleryImages?.[1] || product.primaryImage;
+  const isLowStock = product.stockQuantity > 0 && product.stockQuantity <= 15;
+
+  const handleQuickAdd = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    addToCart(product, 1);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1800);
+  };
+
+  const handleWishlistToggle = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleWishlist(product);
+  };
 
   return (
     <div
-      className="group flex flex-col bg-white border border-aesthique-beige/50 hover:border-aesthique-gold/50 transition-all duration-300 shadow-sm hover:shadow-luxury relative"
+      className="group flex flex-col bg-white border border-[#E9DFD2]/70 hover:border-[#C99A68]/60 rounded-xl overflow-hidden transition-all duration-300 shadow-sm hover:shadow-card relative"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Product Image Container */}
-      <div className="relative aspect-square w-full bg-aesthique-ivory overflow-hidden">
-        <Link href={`/product/${product.slug}`} className="block w-full h-full">
+      {/* Product Image Container (Editorial 4:5 aspect ratio) */}
+      <div className="relative aspect-[4/5] w-full bg-[#FAF7F2] overflow-hidden">
+        <Link href={`/product/${product.slug}`} className="block w-full h-full relative">
+          {/* Primary Image */}
           <Image
-            src={isHovered ? secondaryImage : product.primaryImage}
+            src={product.primaryImage}
             alt={product.name}
             fill
             priority={priority}
-            className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+            className={cn(
+              'object-cover transition-all duration-700 ease-out',
+              isHovered && secondaryImage !== product.primaryImage
+                ? 'opacity-0 scale-105'
+                : 'opacity-100 scale-100'
+            )}
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           />
+
+          {/* Secondary Image for smooth hover crossfade */}
+          {secondaryImage && secondaryImage !== product.primaryImage && (
+            <Image
+              src={secondaryImage}
+              alt={`${product.name} view 2`}
+              fill
+              className={cn(
+                'object-cover transition-all duration-700 ease-out absolute inset-0',
+                isHovered ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
+              )}
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            />
+          )}
         </Link>
 
-        {/* Floating Badges */}
-        <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10 pointer-events-none">
+        {/* Floating Minimal Badges */}
+        <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10 pointer-events-none">
           {product.isBestseller && (
-            <span className="bg-aesthique-espresso text-aesthique-ivory text-[9px] uppercase font-bold tracking-widest px-2.5 py-0.5 shadow-sm">
+            <span className="bg-[#1C1613] text-[#FAF7F2] text-[9px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-sm shadow-sm">
               Bestseller
             </span>
           )}
           {product.isNewArrival && (
-            <span className="bg-aesthique-gold text-white text-[9px] uppercase font-bold tracking-widest px-2.5 py-0.5 shadow-sm">
-              New Arrival
+            <span className="bg-[#C99A68] text-white text-[9px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-sm shadow-sm">
+              New In
             </span>
           )}
           {discountPercent > 0 && (
-            <span className="bg-amber-800 text-white text-[9px] uppercase font-bold tracking-widest px-2.5 py-0.5 shadow-sm">
-              {discountPercent}% Off
+            <span className="bg-[#B97852] text-white text-[9px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-sm shadow-sm">
+              -{discountPercent}%
             </span>
           )}
         </div>
 
         {/* Wishlist Button */}
         <button
-          onClick={(e) => {
-            e.preventDefault();
-            toggleWishlist(product);
-          }}
+          onClick={handleWishlistToggle}
           className={cn(
-            'absolute top-3 right-3 p-2 rounded-full transition-all duration-300 z-10 shadow-sm',
+            'absolute top-2.5 right-2.5 p-2 rounded-full transition-all duration-300 z-10 shadow-sm focus:outline-none',
             isWishlisted
-              ? 'bg-aesthique-espresso text-aesthique-gold'
-              : 'bg-white/90 text-aesthique-espresso/70 hover:text-aesthique-copper hover:bg-white'
+              ? 'bg-[#1C1613] text-[#C99A68]'
+              : 'bg-white/80 hover:bg-white text-[#30251F]/70 hover:text-[#B97852] backdrop-blur-sm'
           )}
           aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
         >
-          <Heart className={cn('w-4 h-4', isWishlisted && 'fill-aesthique-gold')} />
+          <Heart className={cn('w-3.5 h-3.5 transition-transform duration-200 active:scale-125', isWishlisted && 'fill-[#C99A68]')} />
         </button>
 
-        {/* Quick Add To Cart Button (Overlay on desktop, sticky on hover) */}
-        <div className="absolute bottom-3 inset-x-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300 hidden sm:block">
+        {/* Desktop Quick Add To Bag Overlay Button */}
+        <div className="absolute bottom-2.5 inset-x-2.5 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-2 group-hover:translate-y-0 hidden sm:block z-10">
           <button
-            onClick={(e) => {
-              e.preventDefault();
-              addToCart(product, 1);
-            }}
-            className="w-full flex items-center justify-center gap-2 bg-aesthique-espresso/95 hover:bg-black text-aesthique-ivory text-xs uppercase tracking-widest font-semibold py-2.5 shadow-lg backdrop-blur-sm transition-all"
+            onClick={handleQuickAdd}
+            disabled={product.stockQuantity <= 0}
+            className={cn(
+              'w-full flex items-center justify-center gap-2 text-xs uppercase tracking-widest font-semibold py-2.5 rounded-lg shadow-lg backdrop-blur-md transition-all',
+              justAdded
+                ? 'bg-emerald-900 text-white'
+                : 'bg-[#1C1613]/90 hover:bg-[#1C1613] text-[#FAF7F2]'
+            )}
           >
-            <ShoppingBag className="w-3.5 h-3.5 text-aesthique-gold" />
-            <span>Quick Add</span>
+            {justAdded ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Added to Bag</span>
+              </>
+            ) : product.stockQuantity <= 0 ? (
+              <span>Sold Out</span>
+            ) : (
+              <>
+                <ShoppingBag className="w-3.5 h-3.5 text-[#C99A68]" />
+                <span>Quick Add</span>
+              </>
+            )}
           </button>
         </div>
       </div>
 
       {/* Product Content Details */}
-      <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
-        <div>
+      <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
+        <div className="space-y-1">
           {/* Category Tag */}
-          <span className="text-[10px] uppercase tracking-widest text-aesthique-copper font-medium block">
+          <span className="text-[10px] uppercase tracking-widest text-[#B97852] font-semibold block">
             {product.categoryName}
           </span>
 
-          {/* Title */}
-          <Link href={`/product/${product.slug}`} className="block group/title mt-1">
-            <h3 className="font-editorial text-sm sm:text-base font-semibold text-aesthique-espresso group-hover/title:text-aesthique-copper transition-colors line-clamp-1">
+          {/* Product Title */}
+          <Link href={`/product/${product.slug}`} className="block group/title">
+            <h3 className="font-editorial text-sm sm:text-base font-semibold text-[#30251F] group-hover/title:text-[#B97852] transition-colors line-clamp-1 leading-snug">
               {product.name}
             </h3>
           </Link>
 
+          {/* Variants info if available */}
+          {product.variants && product.variants.length > 0 && (
+            <p className="text-[11px] text-[#30251F]/60">
+              {product.variants.length} {product.variants[0].variantType.toLowerCase()} options
+            </p>
+          )}
+
           {/* Rating */}
           {product.rating && (
-            <div className="flex items-center gap-1.5 mt-1">
-              <div className="flex items-center text-aesthique-gold">
+            <div className="flex items-center gap-1.5 pt-0.5">
+              <div className="flex items-center text-[#C99A68]">
                 {[...Array(5)].map((_, i) => (
                   <Star
                     key={i}
                     className={cn(
                       'w-3 h-3',
                       i < Math.floor(product.rating!)
-                        ? 'fill-aesthique-gold text-aesthique-gold'
-                        : 'text-aesthique-beige fill-aesthique-beige'
+                        ? 'fill-[#C99A68] text-[#C99A68]'
+                        : 'text-[#E9DFD2] fill-[#E9DFD2]'
                     )}
                   />
                 ))}
               </div>
-              <span className="text-[10px] text-aesthique-espresso/60">
+              <span className="text-[10px] text-[#30251F]/60 font-medium">
                 ({product.reviewCount ?? 0})
               </span>
             </div>
           )}
         </div>
 
-        {/* Price & Mobile Add Button */}
-        <div className="pt-2 border-t border-aesthique-beige/40 flex items-center justify-between">
+        {/* Pricing & Mobile Quick Add */}
+        <div className="pt-2 border-t border-[#E9DFD2]/50 flex items-center justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <span className="text-sm sm:text-base font-semibold text-aesthique-espresso">
+            <span className="text-sm sm:text-base font-semibold text-[#30251F]">
               {formatPrice(product.salePrice ?? product.regularPrice)}
             </span>
             {product.salePrice && (
-              <span className="text-xs text-aesthique-espresso/40 line-through">
+              <span className="text-xs text-[#30251F]/40 line-through">
                 {formatPrice(product.regularPrice)}
               </span>
             )}
           </div>
 
-          {/* Mobile Quick Add Icon */}
+          {/* Mobile Quick Add Button */}
           <button
-            onClick={() => addToCart(product, 1)}
-            className="sm:hidden p-2 text-aesthique-espresso hover:text-aesthique-copper bg-aesthique-ivory rounded-none"
-            aria-label="Add to cart"
+            onClick={handleQuickAdd}
+            disabled={product.stockQuantity <= 0}
+            className={cn(
+              'sm:hidden p-2 rounded-lg transition-colors border',
+              justAdded
+                ? 'bg-emerald-800 text-white border-emerald-800'
+                : 'bg-[#FAF7F2] text-[#30251F] hover:bg-[#30251F] hover:text-white border-[#E9DFD2]'
+            )}
+            aria-label={`Add ${product.name} to cart`}
           >
-            <ShoppingBag className="w-4 h-4" />
+            {justAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
           </button>
         </div>
+
+        {/* Low Stock Urgency Pill */}
+        {isLowStock && (
+          <div className="pt-1 flex items-center gap-1 text-[10px] text-amber-800 font-medium">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
+            <span>Only {product.stockQuantity} pieces remaining</span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { ChevronDown, Sparkles, HelpCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import Link from 'next/link';
 
 interface FAQItem {
   question: string;
@@ -87,36 +88,36 @@ export default function FAQPage() {
         <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-aesthique-espresso">
           Frequently Asked Questions
         </h1>
-        <p className="text-xs sm:text-sm text-aesthique-espresso/70 max-w-md mx-auto">
-          Answers to common questions regarding ordering, shipping, artisanal materials, and care.
+        <p className="text-xs sm:text-sm text-aesthique-espresso/70 max-w-md mx-auto leading-relaxed">
+          Answers to common questions regarding ordering, shipping, artisanal materials, and mindful care.
         </p>
       </div>
 
       <div className="space-y-10">
         {FAQ_DATA.map((section, secIdx) => (
           <div key={secIdx} className="space-y-4">
-            <h2 className="font-editorial text-xl font-bold text-aesthique-espresso border-b border-aesthique-beige pb-2">
-              {section.category}
+            <h2 className="font-editorial text-xl font-bold text-aesthique-espresso border-b border-aesthique-beige/60 pb-2 flex items-center gap-2">
+              <span>{section.category}</span>
             </h2>
 
-            <div className="divide-y divide-aesthique-beige bg-white border border-aesthique-beige shadow-sm">
+            <div className="divide-y divide-aesthique-beige/70 bg-white border border-aesthique-beige/80 rounded-2xl shadow-card overflow-hidden">
               {section.items.map((item, itemIdx) => {
                 const key = `${secIdx}-${itemIdx}`;
                 const isOpen = !!openItems[key];
 
                 return (
-                  <div key={itemIdx} className="p-4 sm:p-5">
+                  <div key={itemIdx} className="p-4 sm:p-5 transition-colors hover:bg-aesthique-ivory/30">
                     <button
                       onClick={() => toggleItem(key)}
-                      className="w-full flex items-center justify-between text-left gap-4 focus:outline-none"
+                      className="w-full flex items-center justify-between text-left gap-4 focus:outline-none group"
                     >
-                      <span className="font-editorial text-sm sm:text-base font-semibold text-aesthique-espresso">
+                      <span className="font-editorial text-sm sm:text-base font-semibold text-aesthique-espresso group-hover:text-aesthique-copper transition-colors">
                         {item.question}
                       </span>
                       <ChevronDown
                         className={cn(
                           'w-4 h-4 text-aesthique-copper transition-transform duration-300 flex-shrink-0',
-                          isOpen && 'rotate-180'
+                          isOpen && 'rotate-180 text-aesthique-gold'
                         )}
                       />
                     </button>
@@ -132,6 +133,28 @@ export default function FAQPage() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Still need help card */}
+      <div className="bg-aesthique-ivory/60 border border-aesthique-beige/80 rounded-2xl p-6 sm:p-8 text-center space-y-3 shadow-soft">
+        <div className="w-10 h-10 mx-auto rounded-full bg-white flex items-center justify-center text-aesthique-copper shadow-sm">
+          <HelpCircle className="w-5 h-5" />
+        </div>
+        <h3 className="font-editorial text-lg font-bold text-aesthique-espresso">
+          Still Have Questions?
+        </h3>
+        <p className="text-xs text-aesthique-espresso/70 max-w-sm mx-auto">
+          Our client concierge is delighted to assist with custom styling recommendations or order inquiries.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/contact"
+            className="inline-flex items-center gap-2 text-xs uppercase tracking-wider font-semibold text-aesthique-copper hover:text-aesthique-espresso"
+          >
+            <span>Reach Out to Concierge</span>
+            <span aria-hidden="true">&rarr;</span>
+          </Link>
+        </div>
       </div>
     </div>
   );
