@@ -1,0 +1,90 @@
+{
+  "totalPhotosFound": 6,
+  "extractedAt": "2026-11-20T18:43:26.101Z",
+  "products": [
+    {
+      "rawName": "WhatsApp Image 2026-11-19 at 15.16.11.jpeg",
+      "slug": "hello-kitty-tutu-plush",
+      "title": "Hello Kitty Ballerina Tutu Plush Doll",
+      "category": "Gifts & Collections / Plush Toys",
+      "description": "White plush Hello Kitty doll dressed in a soft pink ballerina tutu with snowflake embroidery and signature head bow.",
+      "width": 742,
+      "height": 969,
+      "origKB": "111.0",
+      "webpKB": "48.0",
+      "savedRatio": "56.7%",
+      "publicJpegUrl": "/products/actual/hello-kitty-tutu-plush.jpeg",
+      "publicWebpUrl": "/products/actual/webp/hello-kitty-tutu-plush.webp"
+    },
+    {
+      "rawName": "WhatsApp Image 2026-11-19 at 15.16.28.jpeg",
+      "slug": "pink-kitten-bell-plush",
+      "title": "Fluffy Pink Kitten Plush with Golden Bell Collar",
+      "category": "Gifts & Collections / Plush Toys",
+      "description": "Pastel pink fluffy kitten plush with deep blue eyes, red collar with golden bell, and embroidered paw pads.",
+      "width": 718,
+      "height": 901,
+      "origKB": "101.5",
+      "webpKB": "42.7",
+      "savedRatio": "57.9%",
+      "publicJpegUrl": "/products/actual/pink-kitten-bell-plush.jpeg",
+      "publicWebpUrl": "/products/actual/webp/pink-kitten-bell-plush.webp"
+    },
+    {
+      "rawName": "WhatsApp Image 2026-11-19 at 15.16.57.jpeg",
+      "slug": "kuromi-charm-winter-gloves",
+      "title": "Kuromi Lavender Knitted Winter Gloves with Character Finger Charms",
+      "category": "Lifestyle Accessories / Winter Wear",
+      "description": "Soft knit lavender winter gloves featuring a center Kuromi plush face patch and 3D character charms on each finger tip.",
+      "width": 982,
+      "height": 648,
+      "origKB": "97.0",
+      "webpKB": "42.5",
+      "savedRatio": "56.2%",
+      "publicJpegUrl": "/products/actual/kuromi-charm-winter-gloves.jpeg",
+      "publicWebpUrl": "/products/actual/webp/kuromi-charm-winter-gloves.webp"
+    },
+    {
+      "rawName": "WhatsApp Image 2026-11-19 at 15.17.15.jpeg",
+      "slug": "bunny-charm-winter-gloves",
+      "title": "Bunny Face Lavender Knitted Winter Gloves with Character Finger Charms",
+      "category": "Lifestyle Accessories / Winter Wear",
+      "description": "Soft knit lavender winter gloves featuring a center plush bunny face with floppy ears and 3D character charms on each finger tip.",
+      "width": 972,
+      "height": 672,
+      "origKB": "86.2",
+      "webpKB": "34.6",
+      "savedRatio": "59.9%",
+      "publicJpegUrl": "/products/actual/bunny-charm-winter-gloves.jpeg",
+      "publicWebpUrl": "/products/actual/webp/bunny-charm-winter-gloves.webp"
+    },
+    {
+      "rawName": "WhatsApp Image 2026-11-19 at 15.17.28.jpeg",
+      "slug": "my-melody-hooded-plush-scarf",
+      "title": "Sanrio My Melody Plush Hooded Scarf with Mittens",
+      "category": "Lifestyle Accessories / Winter Wear",
+      "description": "Ultra-soft pink faux fur hooded winter scarf with My Melody bunny ears, turquoise bow, and integrated pocket mittens.",
+      "width": 988,
+      "height": 891,
+      "origKB": "112.6",
+      "webpKB": "44.8",
+      "savedRatio": "60.2%",
+      "publicJpegUrl": "/products/actual/my-melody-hooded-plush-scarf.jpeg",
+      "publicWebpUrl": "/products/actual/webp/my-melody-hooded-plush-scarf.webp"
+    },
+    {
+      "rawName": "WhatsApp Image 2026-11-19 at 15.18.50.jpeg",
+      "slug": "happy-sunday-vacuum-cups",
+      "title": "Happy Sunday Portable Insulated Vacuum Tumbler Cups (Set of 4 Colorways)",
+      "category": "Kitchen & Daily Essentials / Drinkware",
+      "description": "350ml double-wall insulated stainless steel travel tumblers with leak-proof character lids and portable silicone carry straps.",
+      "width": 868,
+      "height": 817,
+      "origKB": "179.7",
+      "webpKB": "90.1",
+      "savedRatio": "49.8%",
+      "publicJpegUrl": "/products/actual/happy-sunday-vacuum-cups.jpeg",
+      "publicWebpUrl": "/products/actual/webp/happy-sunday-vacuum-cups.webp"
+    }
+  ]
+}
