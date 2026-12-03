@@ -1,5 +1,5 @@
 import React from 'react';
-import { getAdminProducts } from '../actions';
+import { getAdminCategories, getAdminProducts } from '../actions';
 import { ProductsClient } from './products-client';
 
 export const metadata = {
@@ -7,7 +7,10 @@ export const metadata = {
 };
 
 export default async function AdminProductsPage() {
-  const products = await getAdminProducts();
+  const [products, categories] = await Promise.all([
+    getAdminProducts(),
+    getAdminCategories(),
+  ]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -23,7 +26,7 @@ export default async function AdminProductsPage() {
         </p>
       </div>
 
-      <ProductsClient initialProducts={products} />
+      <ProductsClient initialProducts={products} categories={categories} />
     </div>
   );
 }

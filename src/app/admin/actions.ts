@@ -292,40 +292,73 @@ export async function getAdminProducts(): Promise<Product[]> {
       .order('created_at', { ascending: false });
 
     if (!error && data && data.length > 0) {
-      return data.map((p: any) => ({
-        id: p.id,
-        categoryId: p.category_id,
-        categoryName: p.categories?.name,
-        categorySlug: p.categories?.slug,
-        name: p.name,
-        slug: p.slug,
-        sku: p.sku,
-        shortDescription: p.short_description || '',
-        fullDescription: p.full_description || '',
-        regularPrice: Number(p.regular_price),
-        salePrice: p.sale_price ? Number(p.sale_price) : null,
-        weightInGrams: p.weight_in_grams,
-        dimensionsCm: p.dimensions_cm || { length: 10, breadth: 10, height: 10 },
-        specifications: p.specifications || [],
-        careInstructions: p.care_instructions,
-        isFeatured: p.is_featured,
-        isBestseller: p.is_bestseller,
-        isNewArrival: p.is_new_arrival,
-        isActive: p.is_active,
-        stockQuantity: 25,
-        lowStockThreshold: 5,
-        primaryImage:
-          p.product_images?.find((img: any) => img.is_primary)?.image_url ||
-          p.product_images?.[0]?.image_url ||
-          'https://images.unsplash.com/photo-1616046229478-9901c5536a45?auto=format&fit=crop&w=1000&q=80',
-        galleryImages: (p.product_images || []).map((img: any) => img.image_url),
-        createdAt: p.created_at,
-        updatedAt: p.updated_at,
-      }));
+      return data.map((p: any) => {
+        const sortedImages = [...(p.product_images || [])].sort(
+          (a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0)
+        );
+        const primaryImg =
+          sortedImages.find((img: any) => img.is_primary)?.image_url ||
+          sortedImages[0]?.image_url ||
+          'https://images.unsplash.com/photo-1616046229478-9901c5536a45?auto=format&fit=crop&w=1000&q=80';
+        const gallery = sortedImages.map((img: any) => img.image_url).filter(Boolean);
+
+        return {
+          id: p.id,
+          categoryId: p.category_id,
+          categoryName: p.categories?.name,
+          categorySlug: p.categories?.slug,
+          name: p.name,
+          slug: p.slug,
+          sku: p.sku,
+          shortDescription: p.short_description || '',
+          fullDescription: p.full_description || '',
+          regularPrice: Number(p.regular_price),
+          salePrice: p.sale_price ? Number(p.sale_price) : null,
+          weightInGrams: p.weight_in_grams,
+          dimensionsCm: p.dimensions_cm || { length: 10, breadth: 10, height: 10 },
+          specifications: p.specifications || [],
+          careInstructions: p.care_instructions,
+          isFeatured: p.is_featured,
+          isBestseller: p.is_bestseller,
+          isNewArrival: p.is_new_arrival,
+          isActive: p.is_active,
+          stockQuantity: 25,
+          lowStockThreshold: 5,
+          primaryImage: primaryImg,
+          galleryImages: gallery.length > 0 ? gallery : [primaryImg],
+          createdAt: p.created_at,
+          updatedAt: p.updated_at,
+        };
+      });
     }
   } catch {}
 
   return [...PRODUCTS];
+}
+
+const DEFAULT_FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1616046229478-9901c5536a45?auto=format&fit=crop&w=1000&q=80';
+
+function isConnectivityErrorMessage(msg?: string): boolean {
+  if (!msg) return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('fetch failed') ||
+    lower.includes('enotfound') ||
+    lower.includes('econnrefused') ||
+    lower.includes('network') ||
+    lower.includes('timed out')
+  );
+}
+
+function safeRevalidate(paths: string[]) {
+  try {
+    for (const path of paths) {
+      revalidatePath(path);
+    }
+  } catch {
+    // Allow invocation in non-Next test harnesses without static generation store
+  }
 }
 
 export async function createAdminProduct(data: {
@@ -338,68 +371,193 @@ export async function createAdminProduct(data: {
   fullDescription: string;
   stockQuantity: number;
   imageUrl?: string;
-}): Promise<{ success: boolean; product?: Product; error?: string }> {
+  galleryImages?: string[];
+  isFeatured?: boolean;
+  isBestseller?: boolean;
+  isNewArrival?: boolean;
+}): Promise<{
+  success: boolean;
+  product?: Product;
+  persisted?: boolean;
+  warning?: string;
+  error?: string;
+}> {
   await requireAdminAuth();
   const admin = getAdminClient();
-  const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+  const cleanName = data.name.trim();
+  const cleanSku = data.sku.trim().toUpperCase();
+  if (!cleanName || !cleanSku) {
+    return { success: false, error: 'Product name and SKU code are required.' };
+  }
+
+  const regularPrice = Number(data.regularPrice);
+  const salePrice = data.salePrice ? Number(data.salePrice) : null;
+  if (Number.isNaN(regularPrice) || regularPrice < 0) {
+    return { success: false, error: 'Please enter a valid regular price.' };
+  }
+  if (salePrice !== null && (Number.isNaN(salePrice) || salePrice < 0 || salePrice > regularPrice)) {
+    return { success: false, error: 'Sale price must be between 0 and regular price.' };
+  }
+
+  const rawImages = [data.imageUrl, ...(data.galleryImages || [])]
+    .map((u) => u?.trim())
+    .filter((u): u is string => Boolean(u));
+  const orderedImages = Array.from(new Set(rawImages));
+  if (orderedImages.length === 0) {
+    orderedImages.push(DEFAULT_FALLBACK_IMAGE);
+  }
+
+  const baseSlug =
+    cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') || `product-${Date.now()}`;
+  const slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const matchedMockCat = CATEGORIES.find((c) => c.slug === data.categorySlug);
+  const nowIso = new Date().toISOString();
+  let connectivityWarning: string | undefined;
 
   if (admin) {
     try {
-      const { data: cat } = await admin
+      const { data: cat, error: catErr } = await admin
         .from('categories')
-        .select('id')
+        .select('id, name, slug')
         .eq('slug', data.categorySlug)
         .maybeSingle();
 
-      const categoryId = cat?.id || 'c0000001-0000-0000-0000-000000000001';
+      if (catErr && isConnectivityErrorMessage(catErr.message)) {
+        connectivityWarning =
+          'Database unreachable right now (Supabase paused/offline). Product added in session preview only.';
+      } else {
+        const categoryId = cat?.id || 'c0000001-0000-0000-0000-000000000001';
 
-      const { data: newProd, error } = await admin
-        .from('products')
-        .insert({
-          category_id: categoryId,
-          name: data.name,
-          slug,
-          sku: data.sku,
-          short_description: data.shortDescription,
-          full_description: data.fullDescription,
-          regular_price: data.regularPrice,
-          sale_price: data.salePrice || null,
-          weight_in_grams: 500,
-          is_active: true,
-        })
-        .select()
-        .single();
+        const { data: newProd, error } = await admin
+          .from('products')
+          .insert({
+            category_id: categoryId,
+            name: cleanName,
+            slug,
+            sku: cleanSku,
+            short_description: data.shortDescription,
+            full_description: data.fullDescription || data.shortDescription,
+            regular_price: regularPrice,
+            sale_price: salePrice,
+            weight_in_grams: 500,
+            is_featured: Boolean(data.isFeatured),
+            is_bestseller: Boolean(data.isBestseller),
+            is_new_arrival: data.isNewArrival ?? true,
+            is_active: true,
+          })
+          .select()
+          .single();
 
-      if (!error && newProd) {
-        if (data.imageUrl) {
-          await admin.from('product_images').insert({
+        if (error) {
+          if (isConnectivityErrorMessage(error.message)) {
+            connectivityWarning =
+              'Database unreachable right now (Supabase paused/offline). Product added in session preview only.';
+          } else {
+            return { success: false, error: error.message };
+          }
+        } else if (newProd) {
+          await admin.from('product_images').insert(
+            orderedImages.map((imgUrl, idx) => ({
+              product_id: newProd.id,
+              image_url: imgUrl,
+              alt_text: idx === 0 ? cleanName : `${cleanName} view ${idx + 1}`,
+              is_primary: idx === 0,
+              display_order: idx + 1,
+            }))
+          );
+
+          await admin.from('inventory').insert({
             product_id: newProd.id,
-            image_url: data.imageUrl,
-            alt_text: data.name,
-            is_primary: true,
-            display_order: 1,
+            variant_id: null,
+            stock_quantity: Math.max(0, Number(data.stockQuantity) || 0),
+            reserved_quantity: 0,
+            low_stock_threshold: 5,
           });
-        }
-        await admin.from('inventory').insert({
-          product_id: newProd.id,
-          variant_id: null,
-          stock_quantity: data.stockQuantity,
-          reserved_quantity: 0,
-          low_stock_threshold: 5,
-        });
 
-        revalidatePath('/admin/products');
-        revalidatePath('/admin');
-        revalidatePath('/shop');
-        return { success: true };
+          const createdProduct: Product = {
+            id: newProd.id,
+            categoryId: newProd.category_id,
+            categoryName: cat?.name || matchedMockCat?.name || 'Home & Living',
+            categorySlug: cat?.slug || data.categorySlug,
+            name: newProd.name,
+            slug: newProd.slug,
+            sku: newProd.sku,
+            shortDescription: newProd.short_description || '',
+            fullDescription: newProd.full_description || '',
+            regularPrice: Number(newProd.regular_price),
+            salePrice: newProd.sale_price ? Number(newProd.sale_price) : null,
+            weightInGrams: newProd.weight_in_grams || 500,
+            dimensionsCm: newProd.dimensions_cm || { length: 10, breadth: 10, height: 10 },
+            specifications: newProd.specifications || [],
+            careInstructions: newProd.care_instructions,
+            isFeatured: Boolean(newProd.is_featured),
+            isBestseller: Boolean(newProd.is_bestseller),
+            isNewArrival: Boolean(newProd.is_new_arrival),
+            isActive: Boolean(newProd.is_active),
+            stockQuantity: Math.max(0, Number(data.stockQuantity) || 0),
+            lowStockThreshold: 5,
+            primaryImage: orderedImages[0],
+            galleryImages: orderedImages,
+            createdAt: newProd.created_at || nowIso,
+            updatedAt: newProd.updated_at || nowIso,
+          };
+
+          safeRevalidate(['/admin/products', '/admin', '/shop']);
+          return { success: true, persisted: true, product: createdProduct };
+        }
       }
     } catch (err: any) {
-      return { success: false, error: err.message };
+      if (isConnectivityErrorMessage(err?.message)) {
+        connectivityWarning =
+          'Database unreachable right now (Supabase paused/offline). Product added in session preview only.';
+      } else {
+        return { success: false, error: err?.message || 'Failed to save product.' };
+      }
     }
+  } else {
+    connectivityWarning =
+      'SUPABASE_SERVICE_ROLE_KEY not configured — product added in session preview only.';
   }
 
-  revalidatePath('/admin/products');
-  return { success: true };
+  const previewProduct: Product = {
+    id: `prod-${Date.now()}`,
+    categoryId: matchedMockCat?.id || 'cat-1',
+    categoryName: matchedMockCat?.name || 'Home & Living',
+    categorySlug: matchedMockCat?.slug || data.categorySlug,
+    name: cleanName,
+    slug,
+    sku: cleanSku,
+    shortDescription: data.shortDescription,
+    fullDescription: data.fullDescription || data.shortDescription,
+    regularPrice,
+    salePrice,
+    weightInGrams: 500,
+    dimensionsCm: { length: 10, breadth: 10, height: 10 },
+    specifications: [],
+    isFeatured: Boolean(data.isFeatured),
+    isBestseller: Boolean(data.isBestseller),
+    isNewArrival: data.isNewArrival ?? true,
+    isActive: true,
+    stockQuantity: Math.max(0, Number(data.stockQuantity) || 0),
+    lowStockThreshold: 5,
+    primaryImage: orderedImages[0],
+    galleryImages: orderedImages,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  safeRevalidate(['/admin/products']);
+  return {
+    success: true,
+    persisted: false,
+    warning: connectivityWarning,
+    product: previewProduct,
+  };
 }
 
 export async function toggleProductActive(
