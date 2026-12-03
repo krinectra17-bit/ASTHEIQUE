@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { CATEGORIES } from '@/lib/data/mock-catalog';
+import { BrandMark } from '@/components/ui/brand-mark';
 import {
   ArrowRight,
   CheckCircle2,
@@ -82,16 +82,8 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
           {/* Col 1: Brand & Logo & Newsletter */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="relative w-12 h-12 bg-white rounded-full p-1 border border-[#C99A68]/40 shadow-sm flex items-center justify-center">
-                <Image
-                  src="/brand/aesthique-logo.png"
-                  alt="AESTHIQUE"
-                  fill
-                  className="object-contain p-1"
-                  sizes="48px"
-                />
-              </div>
+            <div className="flex items-center gap-3.5">
+              <BrandMark tone="light" size="lg" className="flex-shrink-0" />
               <div>
                 <span className="font-editorial text-xl font-bold tracking-[0.2em] text-[#FAF7F2] block">
                   AESTHIQUE

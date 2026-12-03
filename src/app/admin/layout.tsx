@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { cookies } from 'next/headers';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth';
 import { AdminLoginCard } from '@/components/admin/admin-login-card';
 import { AdminSignoutButton } from '@/components/admin/admin-signout-button';
@@ -61,14 +61,11 @@ export default async function AdminLayout({
           {/* Brand Header */}
           <div className="space-y-2">
             <Link href="/admin" className="flex items-center gap-3 group">
-              <div className="relative w-8 h-8 rounded-full overflow-hidden border border-aesthique-gold">
-                <Image
-                  src="/brand/aesthique-logo.png"
-                  alt="AESTHIQUE"
-                  fill
-                  className="object-contain"
-                />
-              </div>
+              <BrandMark
+                tone="light"
+                size="sm"
+                className="flex-shrink-0 transition-transform duration-300 group-hover:scale-105"
+              />
               <div>
                 <span className="font-editorial text-lg font-bold tracking-widest text-aesthique-ivory block group-hover:text-aesthique-gold transition-colors">
                   AESTHIQUE

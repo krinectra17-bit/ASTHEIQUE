@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { resetPassword } from '@/app/auth/actions';
 import { Button } from '@/components/ui/button';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { Mail, CheckCircle2, ArrowLeft, AlertCircle } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
@@ -35,15 +35,7 @@ export default function ForgotPasswordPage() {
     <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 bg-aesthique-cream">
       <div className="w-full max-w-md bg-white border border-aesthique-beige p-8 shadow-luxury space-y-6">
         <div className="text-center space-y-2">
-          <div className="relative w-12 h-12 mx-auto">
-            <Image
-              src="/brand/aesthique-logo.png"
-              alt="AESTHIQUE"
-              fill
-              className="object-contain"
-              sizes="48px"
-            />
-          </div>
+          <BrandMark tone="dark" size="lg" priority className="mx-auto" />
           <h1 className="font-editorial text-2xl font-bold text-aesthique-espresso">
             Reset Password
           </h1>

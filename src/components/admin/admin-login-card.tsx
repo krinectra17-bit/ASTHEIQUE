@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { loginAdminAction } from '@/app/admin/actions';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { Shield, Lock, Eye, EyeOff, AlertCircle, ArrowRight, Loader2, Sparkles } from 'lucide-react';
 
 export function AdminLoginCard() {
@@ -47,15 +47,7 @@ export function AdminLoginCard() {
         <div className="p-8 sm:p-10 space-y-8">
           {/* Brand Header */}
           <div className="text-center space-y-3">
-            <div className="mx-auto relative w-12 h-12 rounded-full overflow-hidden border border-aesthique-gold shadow-sm flex items-center justify-center bg-white">
-              <Image
-                src="/brand/aesthique-logo.png"
-                alt="AESTHIQUE"
-                fill
-                className="object-contain p-1"
-                priority
-              />
-            </div>
+            <BrandMark tone="dark" size="lg" priority className="mx-auto" />
             <div>
               <span className="font-editorial text-2xl font-bold tracking-widest text-aesthique-espresso block">
                 AESTHIQUE

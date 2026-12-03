@@ -20,6 +20,7 @@ import {
   Package,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { BrandMark } from '@/components/ui/brand-mark';
 
 export const Header: React.FC = () => {
   const pathname = usePathname();
@@ -264,19 +265,15 @@ export const Header: React.FC = () => {
             </Link>
           </nav>
 
-          {/* Center Brand Identity (Emblem Logo + Editorial Wordmark) */}
+          {/* Center Brand Identity (Transparent Blended Emblem + Editorial Wordmark) */}
           <Link href="/" className="flex flex-col items-center group py-1 text-center">
-            <div className="relative w-10 h-10 sm:w-11 sm:h-11 transition-transform duration-300 group-hover:scale-105">
-              <Image
-                src="/brand/aesthique-logo.png"
-                alt="AESTHIQUE Emblem"
-                fill
-                priority
-                className="object-contain"
-                sizes="(max-width: 768px) 40px, 44px"
-              />
-            </div>
-            <span className="font-editorial text-lg sm:text-xl font-bold tracking-[0.22em] text-[#30251F] mt-0.5 leading-none">
+            <BrandMark
+              tone="dark"
+              size="md"
+              priority
+              className="transition-transform duration-300 group-hover:scale-105"
+            />
+            <span className="font-editorial text-lg sm:text-xl font-bold tracking-[0.22em] text-[#30251F] mt-1 leading-none">
               AESTHIQUE
             </span>
             <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.28em] text-[#B97852] font-medium mt-0.5">
