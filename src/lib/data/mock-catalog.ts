@@ -42,7 +42,7 @@ export const CATEGORIES: Category[] = [
     name: 'Beauty & Wellness',
     slug: 'beauty-and-wellness',
     description: 'Botanical scents, soothing self-care accoutrements, and grounding sensory wellness.',
-    imageUrl: 'https://images.unsplash.com/photo-1608248597359-2e11894a4b27?auto=format&fit=crop&w=1200&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=1200&q=80',
     displayOrder: 5,
     isActive: true,
   },

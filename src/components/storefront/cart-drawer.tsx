@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useStore } from '@/context/store-context';
@@ -38,6 +38,13 @@ export const CartDrawer: React.FC = () => {
   const [couponInput, setCouponInput] = useState('');
   const [couponFeedback, setCouponFeedback] = useState<{ success?: boolean; message?: string } | null>(null);
 
+  useEffect(() => {
+    document.body.style.overflow = isCartOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isCartOpen]);
+
   if (!isCartOpen) return null;
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
@@ -65,10 +72,10 @@ export const CartDrawer: React.FC = () => {
         className="absolute inset-0 bg-black/55 backdrop-blur-sm transition-opacity duration-300 animate-fadeIn"
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-6 sm:pl-10">
-        <div className="w-screen max-w-md bg-[#FAF7F2] shadow-2xl flex flex-col justify-between border-l border-[#E9DFD2] rounded-l-2xl animate-slideUp overflow-hidden">
+      <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
+        <div className="w-screen max-w-md bg-[#FAF7F2] shadow-2xl flex flex-col justify-between border-l border-[#E9DFD2] sm:rounded-l-2xl animate-slideUp overflow-hidden">
           {/* Drawer Header */}
-          <div className="p-4 sm:p-5 border-b border-[#E9DFD2] bg-white flex items-center justify-between">
+          <div className="px-4 py-3.5 sm:p-5 border-b border-[#E9DFD2] bg-white flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-[#B97852]" />
               <h2 className="font-editorial text-lg text-[#30251F] font-bold tracking-wide">
@@ -80,7 +87,7 @@ export const CartDrawer: React.FC = () => {
             </div>
             <button
               onClick={() => setIsCartOpen(false)}
-              className="p-1.5 text-[#30251F]/70 hover:text-[#30251F] focus:outline-none transition-colors"
+              className="min-w-[40px] min-h-[40px] -mr-1.5 inline-flex items-center justify-center text-[#30251F]/70 hover:text-[#30251F] focus:outline-none transition-colors rounded-full hover:bg-[#FAF7F2] active:scale-95"
               aria-label="Close cart drawer"
             >
               <X className="w-5 h-5" />
@@ -171,13 +178,13 @@ export const CartDrawer: React.FC = () => {
 
                         {/* Quantity controls */}
                         <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#E9DFD2]/60">
-                          <div className="flex items-center border border-[#E9DFD2] rounded bg-[#FAF7F2]">
+                          <div className="flex items-center border border-[#E9DFD2] rounded-lg bg-[#FAF7F2]">
                             <button
                               onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                              className="p-1 hover:bg-white text-[#30251F] transition-colors"
+                              className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center hover:bg-white text-[#30251F] transition-colors active:scale-95"
                               aria-label="Decrease quantity"
                             >
-                              <Minus className="w-3 h-3" />
+                              <Minus className="w-3.5 h-3.5" />
                             </button>
                             <span className="px-2.5 text-xs font-semibold text-[#30251F]">
                               {item.quantity}
@@ -185,10 +192,10 @@ export const CartDrawer: React.FC = () => {
                             <button
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
                               disabled={item.quantity >= item.maxStock}
-                              className="p-1 hover:bg-white text-[#30251F] disabled:opacity-30 transition-colors"
+                              className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center hover:bg-white text-[#30251F] disabled:opacity-30 transition-colors active:scale-95"
                               aria-label="Increase quantity"
                             >
-                              <Plus className="w-3 h-3" />
+                              <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
@@ -201,7 +208,7 @@ export const CartDrawer: React.FC = () => {
                       {/* Delete Item */}
                       <button
                         onClick={() => removeFromCart(item.id)}
-                        className="absolute top-2.5 right-2.5 text-[#30251F]/40 hover:text-rose-600 transition-colors p-1"
+                        className="absolute top-2 right-2 min-w-[32px] min-h-[32px] inline-flex items-center justify-center text-[#30251F]/40 hover:text-rose-600 transition-colors rounded-full"
                         aria-label="Remove item"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -252,7 +259,7 @@ export const CartDrawer: React.FC = () => {
 
           {/* Drawer Footer with Pricing & Checkout */}
           {cart.length > 0 && (
-            <div className="p-4 sm:p-5 bg-white border-t border-[#E9DFD2] space-y-3.5">
+            <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] bg-white border-t border-[#E9DFD2] space-y-3.5">
               {/* Coupon Form */}
               <div>
                 {appliedCoupon ? (
@@ -277,7 +284,7 @@ export const CartDrawer: React.FC = () => {
                       placeholder="Promo code (e.g. WELCOME10)"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value)}
-                      className="flex-1 bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg px-3 py-2 text-xs text-[#30251F] uppercase tracking-wider placeholder:normal-case placeholder:text-[#30251F]/40 focus:outline-none focus:border-[#C99A68]"
+                      className="flex-1 bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg px-3 py-2 text-base sm:text-xs text-[#30251F] uppercase tracking-wider placeholder:normal-case placeholder:text-[#30251F]/40 focus:outline-none focus:border-[#C99A68]"
                     />
                     <Button type="submit" variant="secondary" size="sm" className="rounded-lg">
                       Apply

@@ -293,11 +293,26 @@ export default function CheckoutPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+      <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 pb-8 sm:pb-0">
+        {/* Mobile Collapsible-Style Quick Bag Summary Strip */}
+        <div className="lg:hidden bg-[#FAF7F2] border border-[#E9DFD2] rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <span className="text-[10px] uppercase tracking-widest text-[#B97852] font-semibold block">
+              Order Summary ({cart.reduce((s, i) => s + i.quantity, 0)} items)
+            </span>
+            <span className="text-xs text-[#30251F]/70">
+              {pricing.shippingFee === 0 ? 'Complimentary Express Shipping' : `Includes ₹${pricing.shippingFee} shipping`}
+            </span>
+          </div>
+          <span className="font-editorial text-lg font-bold text-[#30251F]">
+            {formatPrice(pricing.total)}
+          </span>
+        </div>
+
         {/* Left Form: Address & Payment (7 Cols) */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-7 space-y-5 sm:space-y-6">
           {/* Step 1: Contact Information */}
-          <div className="bg-white border border-[#E9DFD2] rounded-2xl p-6 sm:p-7 space-y-4 shadow-sm">
+          <div className="bg-white border border-[#E9DFD2] rounded-2xl p-5 sm:p-7 space-y-4 shadow-sm">
             <h2 className="font-editorial text-lg font-bold text-[#30251F] flex items-center gap-2.5">
               <span className="w-6 h-6 rounded-full bg-[#1C1613] text-[#FAF7F2] text-xs flex items-center justify-center font-sans font-bold">
                 1
@@ -313,11 +328,12 @@ export default function CheckoutPage() {
                 <input
                   type="email"
                   name="email"
+                  autoComplete="email"
                   required
                   placeholder="patron@example.com"
                   value={formData.email}
                   onChange={handleInputChange}
-                  className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                  className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                 />
               </div>
 
@@ -327,20 +343,22 @@ export default function CheckoutPage() {
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel"
                   name="mobile"
                   required
                   maxLength={10}
                   placeholder="9876543210"
                   value={formData.mobile}
                   onChange={handleInputChange}
-                  className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                  className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                 />
               </div>
             </div>
           </div>
 
           {/* Step 2: Shipping Address */}
-          <div className="bg-white border border-[#E9DFD2] rounded-2xl p-6 sm:p-7 space-y-4 shadow-sm">
+          <div className="bg-white border border-[#E9DFD2] rounded-2xl p-5 sm:p-7 space-y-4 shadow-sm">
             <h2 className="font-editorial text-lg font-bold text-[#30251F] flex items-center gap-2.5">
               <span className="w-6 h-6 rounded-full bg-[#1C1613] text-[#FAF7F2] text-xs flex items-center justify-center font-sans font-bold">
                 2
@@ -356,11 +374,12 @@ export default function CheckoutPage() {
                 <input
                   type="text"
                   name="fullName"
+                  autoComplete="name"
                   required
                   placeholder="e.g. Ananya Sharma"
                   value={formData.fullName}
                   onChange={handleInputChange}
-                  className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                  className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                 />
               </div>
 
@@ -372,11 +391,12 @@ export default function CheckoutPage() {
                   <input
                     type="text"
                     name="houseNumber"
+                    autoComplete="address-line1"
                     required
                     placeholder="e.g. Apartment 402"
                     value={formData.houseNumber}
                     onChange={handleInputChange}
-                    className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                    className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                   />
                 </div>
                 <div>
@@ -386,11 +406,12 @@ export default function CheckoutPage() {
                   <input
                     type="text"
                     name="street"
+                    autoComplete="address-line2"
                     required
                     placeholder="e.g. Shanti Niketan Marg"
                     value={formData.street}
                     onChange={handleInputChange}
-                    className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                    className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                   />
                 </div>
               </div>
@@ -406,7 +427,7 @@ export default function CheckoutPage() {
                     placeholder="e.g. South Extension II"
                     value={formData.area}
                     onChange={handleInputChange}
-                    className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                    className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                   />
                 </div>
                 <div>
@@ -419,7 +440,7 @@ export default function CheckoutPage() {
                     placeholder="e.g. Near Community Center"
                     value={formData.landmark}
                     onChange={handleInputChange}
-                    className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                    className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                   />
                 </div>
               </div>
@@ -432,11 +453,12 @@ export default function CheckoutPage() {
                   <input
                     type="text"
                     name="city"
+                    autoComplete="address-level2"
                     required
                     placeholder="New Delhi"
                     value={formData.city}
                     onChange={handleInputChange}
-                    className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                    className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                   />
                 </div>
 
@@ -448,7 +470,7 @@ export default function CheckoutPage() {
                     name="state"
                     value={formData.state}
                     onChange={handleInputChange}
-                    className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
+                    className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] focus:outline-none focus:border-[#C99A68]"
                   >
                     <option value="Delhi">Delhi</option>
                     <option value="Maharashtra">Maharashtra</option>
@@ -470,13 +492,15 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
                     name="pincode"
                     required
                     maxLength={6}
                     placeholder="110021"
                     value={formData.pincode}
                     onChange={handlePincodeChange}
-                    className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-xs text-[#30251F] tracking-widest focus:outline-none focus:border-[#C99A68]"
+                    className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg p-2.5 text-base sm:text-xs text-[#30251F] tracking-widest focus:outline-none focus:border-[#C99A68]"
                   />
                 </div>
               </div>
@@ -484,7 +508,7 @@ export default function CheckoutPage() {
           </div>
 
           {/* Step 3: Payment Method Selection */}
-          <div className="bg-white border border-[#E9DFD2] rounded-2xl p-6 sm:p-7 space-y-4 shadow-sm">
+          <div className="bg-white border border-[#E9DFD2] rounded-2xl p-5 sm:p-7 space-y-4 shadow-sm">
             <h2 className="font-editorial text-lg font-bold text-[#30251F] flex items-center gap-2.5">
               <span className="w-6 h-6 rounded-full bg-[#1C1613] text-[#FAF7F2] text-xs flex items-center justify-center font-sans font-bold">
                 3

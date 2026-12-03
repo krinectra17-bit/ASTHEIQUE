@@ -44,7 +44,9 @@ export async function getCategories(): Promise<Category[]> {
       name: c.name,
       slug: c.slug,
       description: c.description,
-      imageUrl: c.image_url,
+      imageUrl: c.image_url?.includes('photo-1608248597359-2e11894a4b27')
+        ? 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=1200&q=80'
+        : c.image_url,
       displayOrder: c.display_order,
       isActive: c.is_active,
     }));

@@ -1,13 +1,24 @@
 import type { Metadata, Viewport } from 'next';
+import { Playfair_Display, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { StoreProvider } from '@/context/store-context';
-import { AnnouncementBar } from '@/components/storefront/announcement-bar';
-import { Header } from '@/components/storefront/header';
-import { Footer } from '@/components/storefront/footer';
-import { CartDrawer } from '@/components/storefront/cart-drawer';
-import { SearchModal } from '@/components/storefront/search-modal';
-import { ToastNotification } from '@/components/ui/toast';
+import { StorefrontShell } from '@/components/storefront/storefront-shell';
 import { OrganizationJsonLd, WebSiteJsonLd } from '@/components/seo/json-ld';
+
+const playfair = Playfair_Display({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  style: ['normal', 'italic'],
+  variable: '--font-playfair',
+  display: 'swap',
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['300', '400', '500', '600', '700'],
+  variable: '--font-sans',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: {
@@ -29,7 +40,8 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://aesthique.com'),
   openGraph: {
     title: 'AESTHIQUE — Little Things, Better Living.',
-    description: 'Thoughtfully selected essentials for a more beautiful, comfortable and effortless everyday life.',
+    description:
+      'Thoughtfully selected essentials for a more beautiful, comfortable and effortless everyday life.',
     url: 'https://aesthique.com',
     siteName: 'AESTHIQUE',
     images: [
@@ -54,6 +66,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({
@@ -62,22 +75,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${playfair.variable} ${plusJakarta.variable}`}>
       <head>
         <OrganizationJsonLd />
         <WebSiteJsonLd />
       </head>
-      <body className="min-h-screen flex flex-col justify-between selection:bg-aesthique-gold selection:text-white">
+      <body className="min-h-screen flex flex-col justify-between selection:bg-aesthique-gold selection:text-white antialiased">
         <StoreProvider>
-          <div className="flex-1 flex flex-col">
-            <AnnouncementBar />
-            <Header />
-            <main className="flex-1">{children}</main>
-            <Footer />
-          </div>
-          <CartDrawer />
-          <SearchModal />
-          <ToastNotification />
+          <StorefrontShell>{children}</StorefrontShell>
         </StoreProvider>
       </body>
     </html>

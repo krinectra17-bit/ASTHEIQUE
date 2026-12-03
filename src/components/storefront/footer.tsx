@@ -146,7 +146,7 @@ export const Footer: React.FC = () => {
                     placeholder="Enter your email address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="flex-1 bg-[#FAF7F2]/10 border border-[#FAF7F2]/20 px-3.5 py-2.5 text-xs text-[#FAF7F2] placeholder:text-[#FAF7F2]/40 rounded-l focus:outline-none focus:border-[#C99A68]"
+                    className="flex-1 min-h-[44px] bg-[#FAF7F2]/10 border border-[#FAF7F2]/20 px-3.5 py-2.5 text-base sm:text-xs text-[#FAF7F2] placeholder:text-[#FAF7F2]/40 rounded-l focus:outline-none focus:border-[#C99A68]"
                   />
                   <button
                     type="submit"

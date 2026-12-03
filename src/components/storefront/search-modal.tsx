@@ -13,11 +13,11 @@ const POPULAR_SEARCHES = [
   'Ceramic Vase',
   'Waffle Linen',
   'Brass Coffee Dripper',
+  'Hello Kitty Plush',
+  'Winter Gloves',
+  'Vacuum Tumbler',
   'Soy Candle',
   'Walnut Valet Tray',
-  'Leather Portfolio',
-  'Sandalwood Wash',
-  'Wall Clock',
 ];
 
 export const SearchModal: React.FC = () => {
@@ -52,6 +52,14 @@ export const SearchModal: React.FC = () => {
     );
   }, [query]);
 
+  // Body scroll lock when search modal is active
+  useEffect(() => {
+    document.body.style.overflow = isSearchOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isSearchOpen]);
+
   if (!isSearchOpen) return null;
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -73,27 +81,27 @@ export const SearchModal: React.FC = () => {
         className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-fadeIn"
       />
 
-      <div className="relative min-h-screen flex items-start justify-center pt-16 sm:pt-24 px-4 pb-12">
-        <div className="relative w-full max-w-2xl bg-[#FAF7F2] shadow-2xl border border-[#E9DFD2] rounded-xl animate-slideUp overflow-hidden">
+      <div className="relative min-h-screen flex items-start justify-center pt-6 sm:pt-20 px-3 sm:px-4 pb-12">
+        <div className="relative w-full max-w-2xl bg-[#FAF7F2] shadow-2xl border border-[#E9DFD2] rounded-2xl animate-slideUp overflow-hidden">
           {/* Search Header */}
           <form
             onSubmit={handleSearchSubmit}
-            className="flex items-center gap-3 p-4 sm:p-5 border-b border-[#E9DFD2] bg-white"
+            className="flex items-center gap-2 sm:gap-3 p-3.5 sm:p-5 border-b border-[#E9DFD2] bg-white"
           >
             <Search className="w-5 h-5 text-[#C99A68] flex-shrink-0" />
             <input
               type="text"
               autoFocus
-              placeholder="Search products, materials, living rituals..."
+              placeholder="Search products, materials, rituals..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="flex-1 bg-transparent text-sm sm:text-base text-[#30251F] placeholder:text-[#30251F]/40 focus:outline-none font-medium"
+              className="flex-1 bg-transparent text-base text-[#30251F] placeholder:text-[#30251F]/40 focus:outline-none font-medium"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="text-[#30251F]/40 hover:text-[#30251F] p-1 transition-colors"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#30251F]/40 hover:text-[#30251F] transition-colors"
                 aria-label="Clear search input"
               >
                 <X className="w-4 h-4" />
@@ -101,7 +109,7 @@ export const SearchModal: React.FC = () => {
             )}
             <button
               type="submit"
-              className="hidden sm:flex items-center gap-1 text-[11px] uppercase tracking-wider text-[#B97852] hover:text-[#30251F] font-semibold bg-[#FAF7F2] px-2.5 py-1 rounded border border-[#E9DFD2] transition-colors"
+              className="hidden sm:flex items-center gap-1 text-[11px] uppercase tracking-wider text-[#B97852] hover:text-[#30251F] font-semibold bg-[#FAF7F2] px-2.5 py-1.5 rounded-lg border border-[#E9DFD2] transition-colors"
             >
               <span>Search</span>
               <CornerDownLeft className="w-3 h-3" />
@@ -109,7 +117,7 @@ export const SearchModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsSearchOpen(false)}
-              className="text-xs uppercase tracking-wider text-[#30251F]/60 hover:text-[#30251F] font-semibold ml-1 transition-colors"
+              className="min-h-[38px] px-2.5 text-xs uppercase tracking-wider text-[#30251F]/60 hover:text-[#30251F] font-semibold transition-colors"
             >
               Close
             </button>

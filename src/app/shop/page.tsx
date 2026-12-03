@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CATEGORIES, PRODUCTS } from '@/lib/data/mock-catalog';
 import { ProductCard } from '@/components/storefront/product-card';
 import {
@@ -29,6 +29,14 @@ function ShopCatalogContent() {
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
   const [gridColumns, setGridColumns] = useState<3 | 4>(4);
+  const [mobileColumns, setMobileColumns] = useState<1 | 2>(2);
+
+  useEffect(() => {
+    document.body.style.overflow = isFilterDrawerOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isFilterDrawerOpen]);
 
   // Filter & Sort calculation
   const filteredProducts = useMemo(() => {
@@ -109,11 +117,11 @@ function ShopCatalogContent() {
       </div>
 
       {/* Horizontal Category Navigation Scroll Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2">
+      <div className="flex items-center gap-2 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar pb-2">
         <button
           onClick={() => setSelectedCategory('all')}
           className={cn(
-            'px-4 py-2 rounded-full text-xs uppercase tracking-wider font-semibold whitespace-nowrap transition-all focus:outline-none flex-shrink-0',
+            'min-h-[40px] px-4 py-2 rounded-full text-xs uppercase tracking-wider font-semibold whitespace-nowrap transition-all focus:outline-none flex-shrink-0 snap-start active:scale-95',
             selectedCategory === 'all'
               ? 'bg-[#1C1613] text-[#FAF7F2] shadow-sm'
               : 'bg-white border border-[#E9DFD2] text-[#30251F]/70 hover:text-[#30251F] hover:border-[#C99A68]'
@@ -128,7 +136,7 @@ function ShopCatalogContent() {
               key={cat.id}
               onClick={() => setSelectedCategory(cat.slug)}
               className={cn(
-                'px-4 py-2 rounded-full text-xs uppercase tracking-wider font-semibold whitespace-nowrap transition-all focus:outline-none flex-shrink-0',
+                'min-h-[40px] px-4 py-2 rounded-full text-xs uppercase tracking-wider font-semibold whitespace-nowrap transition-all focus:outline-none flex-shrink-0 snap-start active:scale-95',
                 selectedCategory === cat.slug
                   ? 'bg-[#1C1613] text-[#FAF7F2] shadow-sm'
                   : 'bg-white border border-[#E9DFD2] text-[#30251F]/70 hover:text-[#30251F] hover:border-[#C99A68]'
@@ -141,12 +149,12 @@ function ShopCatalogContent() {
       </div>
 
       {/* Control Toolbar: Filter Trigger, Search & Sort */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E9DFD2] shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E9DFD2] shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4">
         {/* Left: Filter Toggle & Active Tag Chips */}
-        <div className="flex items-center flex-wrap gap-2.5">
+        <div className="flex items-center flex-wrap gap-2">
           <button
             onClick={() => setIsFilterDrawerOpen(true)}
-            className="inline-flex items-center gap-2 bg-[#FAF7F2] border border-[#E9DFD2] px-3.5 py-2 rounded-lg text-xs uppercase tracking-wider font-semibold text-[#30251F] hover:border-[#C99A68] transition-colors"
+            className="min-h-[42px] inline-flex items-center gap-2 bg-[#FAF7F2] border border-[#E9DFD2] px-4 py-2 rounded-lg text-xs uppercase tracking-wider font-semibold text-[#30251F] hover:border-[#C99A68] transition-colors active:scale-95"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-[#B97852]" />
             <span>Filter</span>
@@ -212,29 +220,56 @@ function ShopCatalogContent() {
 
         {/* Center: Live Catalog Search */}
         <div className="relative flex-1 max-w-sm">
-          <Search className="w-3.5 h-3.5 text-[#30251F]/40 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#30251F]/40 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search this collection..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg pl-9 pr-8 py-2 text-xs text-[#30251F] placeholder:text-[#30251F]/40 focus:outline-none focus:border-[#C99A68] transition-colors"
+            className="w-full min-h-[42px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg pl-9 pr-9 py-2 text-base sm:text-xs text-[#30251F] placeholder:text-[#30251F]/40 focus:outline-none focus:border-[#C99A68] transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#30251F]/40 hover:text-[#30251F]"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#30251F]/40 hover:text-[#30251F]"
+              aria-label="Clear search"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
         {/* Right: Results Count & Sorting */}
-        <div className="flex items-center justify-between sm:justify-end gap-3 text-xs">
+        <div className="flex items-center justify-between sm:justify-end gap-2.5 text-xs">
           <span className="text-[#30251F]/60 hidden lg:inline">
             Showing <strong className="text-[#30251F]">{filteredProducts.length}</strong> pieces
           </span>
+
+          {/* Mobile 1-Col / 2-Col Switcher */}
+          <div className="flex sm:hidden items-center border border-[#E9DFD2] rounded-lg p-0.5 bg-[#FAF7F2]">
+            <button
+              onClick={() => setMobileColumns(1)}
+              className={cn(
+                'min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded transition-colors text-[10px] font-bold',
+                mobileColumns === 1 ? 'bg-white shadow-sm text-[#30251F]' : 'text-[#30251F]/40 hover:text-[#30251F]'
+              )}
+              title="1 Column View"
+              aria-label="Single column view"
+            >
+              1×
+            </button>
+            <button
+              onClick={() => setMobileColumns(2)}
+              className={cn(
+                'min-w-[34px] min-h-[34px] inline-flex items-center justify-center rounded transition-colors text-[10px] font-bold',
+                mobileColumns === 2 ? 'bg-white shadow-sm text-[#30251F]' : 'text-[#30251F]/40 hover:text-[#30251F]'
+              )}
+              title="2 Columns View"
+              aria-label="Two column view"
+            >
+              2×
+            </button>
+          </div>
 
           {/* Desktop Grid Layout Switcher */}
           <div className="hidden sm:flex items-center border border-[#E9DFD2] rounded-lg p-0.5 bg-[#FAF7F2]">
@@ -260,12 +295,12 @@ function ShopCatalogContent() {
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial">
             <select
               id="sortSelect"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg px-3 py-2 text-xs text-[#30251F] font-semibold focus:outline-none focus:border-[#C99A68] uppercase tracking-wider"
+              className="w-full sm:w-auto min-h-[42px] bg-[#FAF7F2] border border-[#E9DFD2] rounded-lg px-3 py-2 text-base sm:text-xs text-[#30251F] font-semibold focus:outline-none focus:border-[#C99A68] uppercase tracking-wider"
             >
               <option value="featured">Featured Curations</option>
               <option value="newest">Newest Arrivals</option>
@@ -299,7 +334,8 @@ function ShopCatalogContent() {
       ) : (
         <div
           className={cn(
-            'grid grid-cols-2 gap-4 sm:gap-6 animate-fadeIn',
+            'grid gap-3 sm:gap-6 animate-fadeIn',
+            mobileColumns === 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2',
             gridColumns === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
           )}
         >
@@ -309,15 +345,17 @@ function ShopCatalogContent() {
         </div>
       )}
 
-      {/* Filter Side Drawer */}
+      {/* Ergonomic Filter Bottom Sheet (Mobile) & Side Drawer (Desktop) */}
       {isFilterDrawerOpen && (
         <div className="fixed inset-0 z-50 overflow-hidden">
           <div
             onClick={() => setIsFilterDrawerOpen(false)}
             className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fadeIn"
           />
-          <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-            <div className="w-screen max-w-xs bg-white shadow-2xl p-6 flex flex-col justify-between overflow-y-auto rounded-l-2xl animate-slideUp">
+          <div className="fixed inset-x-0 bottom-0 sm:inset-y-0 sm:left-auto sm:right-0 flex justify-end max-w-full">
+            <div className="w-full sm:max-w-xs max-h-[85vh] sm:max-h-full bg-white shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col justify-between overflow-y-auto rounded-t-3xl sm:rounded-t-none sm:rounded-l-2xl animate-slideUp">
+              {/* Mobile drag bar handle */}
+              <div className="w-10 h-1 bg-[#E9DFD2] rounded-full mx-auto mb-3 sm:hidden flex-shrink-0" />
               <div className="space-y-6">
                 <div className="flex items-center justify-between pb-4 border-b border-[#E9DFD2]">
                   <h3 className="font-editorial text-lg font-bold text-[#30251F]">

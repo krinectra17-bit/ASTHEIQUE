@@ -48,6 +48,18 @@ export const Header: React.FC = () => {
     setIsMegaMenuOpen(false);
   }, [pathname]);
 
+  // Prevent background page scroll while mobile drawer is open
+  useEffect(() => {
+    if (isMobileMenuOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isMobileMenuOpen]);
+
   const handleMouseEnterMega = () => {
     if (megaMenuTimeoutRef.current) clearTimeout(megaMenuTimeoutRef.current);
     setIsMegaMenuOpen(true);
@@ -72,28 +84,28 @@ export const Header: React.FC = () => {
           : 'bg-[#FAF7F2] border-b border-[#E9DFD2]/60 py-3 sm:py-3.5'
       )}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-4">
-          {/* Mobile menu trigger */}
-          <div className="flex items-center gap-1 lg:hidden">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-3 lg:grid-cols-12 items-center gap-2 sm:gap-4">
+          {/* Mobile left cluster: Menu + Search (44x44 touch targets) */}
+          <div className="flex items-center justify-start lg:hidden">
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 -ml-2 text-[#30251F] hover:text-[#B97852] focus:outline-none transition-colors"
+              className="min-w-[44px] min-h-[44px] -ml-2 inline-flex items-center justify-center text-[#30251F] hover:text-[#B97852] focus:outline-none transition-colors rounded-full active:scale-95"
               aria-label="Toggle navigation menu"
             >
               {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
             <button
               onClick={() => setIsSearchOpen(true)}
-              className="p-2 text-[#30251F] hover:text-[#B97852] focus:outline-none transition-colors"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#30251F] hover:text-[#B97852] focus:outline-none transition-colors rounded-full active:scale-95"
               aria-label="Search catalog"
             >
               <Search className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Desktop Left Navigation with Curated Mega Menu */}
-          <nav className="hidden lg:flex items-center space-x-7 text-xs uppercase tracking-widest font-medium">
+          {/* Desktop Left Navigation with Curated Mega Menu (5 cols) */}
+          <nav className="hidden lg:flex lg:col-span-5 items-center space-x-6 xl:space-x-7 text-xs uppercase tracking-widest font-medium">
             <Link
               href="/"
               className={cn(
@@ -266,23 +278,25 @@ export const Header: React.FC = () => {
           </nav>
 
           {/* Center Brand Identity (Transparent Blended Emblem + Editorial Wordmark) */}
-          <Link href="/" className="flex flex-col items-center group py-1 text-center">
-            <BrandMark
-              tone="dark"
-              size="md"
-              priority
-              className="transition-transform duration-300 group-hover:scale-105"
-            />
-            <span className="font-editorial text-lg sm:text-xl font-bold tracking-[0.22em] text-[#30251F] mt-1 leading-none">
-              AESTHIQUE
-            </span>
-            <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.28em] text-[#B97852] font-medium mt-0.5">
-              Little Things, Better Living.
-            </span>
-          </Link>
+          <div className="flex justify-center lg:col-span-2">
+            <Link href="/" className="flex flex-col items-center group py-0.5 text-center">
+              <BrandMark
+                tone="dark"
+                size="md"
+                priority
+                className="transition-transform duration-300 group-hover:scale-105"
+              />
+              <span className="font-editorial text-base sm:text-xl font-bold tracking-[0.2em] sm:tracking-[0.22em] text-[#30251F] mt-1 leading-none">
+                AESTHIQUE
+              </span>
+              <span className="text-[7px] sm:text-[9px] uppercase tracking-[0.22em] sm:tracking-[0.28em] text-[#B97852] font-medium mt-0.5 whitespace-nowrap">
+                Little Things, Better Living.
+              </span>
+            </Link>
+          </div>
 
           {/* Right Action Icons: Search, Account, Wishlist, Cart */}
-          <div className="flex items-center space-x-1.5 sm:space-x-3">
+          <div className="flex items-center justify-end lg:col-span-5 space-x-1 sm:space-x-2.5">
             {/* Desktop Search Button */}
             <button
               onClick={() => setIsSearchOpen(true)}
@@ -299,22 +313,22 @@ export const Header: React.FC = () => {
             {/* Account Link */}
             <Link
               href="/account"
-              className="p-2 text-[#30251F] hover:text-[#B97852] hover:bg-white/60 rounded-full transition-all focus:outline-none relative group"
+              className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center text-[#30251F] hover:text-[#B97852] hover:bg-white/60 rounded-full transition-all focus:outline-none relative group active:scale-95"
               aria-label="Customer Account"
             >
               <User className="w-5 h-5 stroke-[1.75]" />
               <span className="sr-only">Account</span>
             </Link>
 
-            {/* Wishlist Link */}
+            {/* Wishlist Link (hidden on < sm since mobile bottom nav holds Saved) */}
             <Link
               href="/wishlist"
-              className="p-2 text-[#30251F] hover:text-[#B97852] hover:bg-white/60 rounded-full transition-all focus:outline-none relative"
+              className="hidden sm:inline-flex min-w-[44px] min-h-[44px] items-center justify-center text-[#30251F] hover:text-[#B97852] hover:bg-white/60 rounded-full transition-all focus:outline-none relative active:scale-95"
               aria-label="Wishlist"
             >
               <Heart className="w-5 h-5 stroke-[1.75]" />
               {wishlistCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 bg-[#B97852] text-white text-[9px] font-bold rounded-full flex items-center justify-center animate-fadeIn shadow-sm">
+                <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-[#B97852] text-white text-[9px] font-bold rounded-full flex items-center justify-center animate-fadeIn shadow-sm">
                   {wishlistCount}
                 </span>
               )}
@@ -323,7 +337,7 @@ export const Header: React.FC = () => {
             {/* Shopping Bag Trigger */}
             <button
               onClick={() => setIsCartOpen(true)}
-              className="p-2 text-[#30251F] hover:text-[#B97852] hover:bg-white/60 rounded-full transition-all focus:outline-none relative flex items-center gap-1.5"
+              className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] px-1.5 sm:px-2.5 text-[#30251F] hover:text-[#B97852] hover:bg-white/60 rounded-full transition-all focus:outline-none relative inline-flex items-center justify-center gap-1.5 active:scale-95"
               aria-label="Open Shopping Bag"
             >
               <div className="relative">
@@ -342,86 +356,119 @@ export const Header: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Off-Canvas Navigation Drawer */}
+      {/* Full-Height Mobile Off-Canvas Navigation Drawer */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 top-[76px] sm:top-[82px] z-50 bg-black/50 backdrop-blur-sm lg:hidden animate-fadeIn">
-          <div className="bg-[#FAF7F2] w-5/6 max-w-sm h-full shadow-2xl p-6 overflow-y-auto flex flex-col justify-between border-r border-[#E9DFD2]">
-            <div className="space-y-6">
-              {/* Mobile Search input trigger */}
-              <button
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  setIsSearchOpen(true);
-                }}
-                className="w-full flex items-center justify-between bg-white border border-[#E9DFD2] p-3 rounded-md text-xs text-[#30251F]/70 shadow-sm"
-              >
-                <span className="flex items-center gap-2">
-                  <Search className="w-4 h-4 text-[#C99A68]" />
-                  <span>Search our collections...</span>
-                </span>
-                <span className="text-[10px] text-[#C99A68] font-semibold">FIND</span>
-              </button>
+        <div className="fixed inset-0 z-50 lg:hidden animate-fadeIn flex">
+          {/* Dimmed backdrop */}
+          <div
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+            aria-hidden="true"
+          />
 
-              {/* Main Nav Links */}
-              <div className="space-y-1">
-                <div className="text-[10px] uppercase tracking-[0.25em] text-[#C99A68] font-bold pb-2 border-b border-[#E9DFD2]">
-                  Storefront
-                </div>
-                <nav className="flex flex-col text-sm uppercase tracking-wider font-medium text-[#30251F] divide-y divide-[#E9DFD2]/40">
-                  <Link href="/" className="py-2.5 hover:text-[#B97852] flex items-center justify-between">
-                    <span>Home</span>
-                    <span className="text-xs text-[#C99A68]">→</span>
-                  </Link>
-                  <Link href="/shop" className="py-2.5 hover:text-[#B97852] flex items-center justify-between">
-                    <span>Shop All Pieces</span>
-                    <span className="text-xs text-[#C99A68]">→</span>
-                  </Link>
-                  <Link href="/wishlist" className="py-2.5 hover:text-[#B97852] flex items-center justify-between">
-                    <span>Saved Wishlist</span>
-                    {wishlistCount > 0 && (
-                      <span className="bg-[#B97852] text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
-                        {wishlistCount}
-                      </span>
-                    )}
-                  </Link>
-                  <Link href="/account" className="py-2.5 hover:text-[#B97852] flex items-center justify-between">
-                    <span>My Account / Orders</span>
-                    <span className="text-xs text-[#C99A68]">→</span>
-                  </Link>
-                  <Link href="/about" className="py-2.5 hover:text-[#B97852] flex items-center justify-between">
-                    <span>About AESTHIQUE</span>
-                    <span className="text-xs text-[#C99A68]">→</span>
-                  </Link>
-                  <Link href="/contact" className="py-2.5 hover:text-[#B97852] flex items-center justify-between">
-                    <span>Contact Concierge</span>
-                    <span className="text-xs text-[#C99A68]">→</span>
-                  </Link>
-                </nav>
+          <div className="relative z-10 bg-[#FAF7F2] w-[86%] max-w-sm h-full shadow-2xl overflow-y-auto flex flex-col justify-between border-r border-[#E9DFD2]">
+            <div>
+              {/* Dedicated Drawer Header */}
+              <div className="flex items-center justify-between px-5 py-4 bg-white border-b border-[#E9DFD2] sticky top-0 z-10">
+                <Link href="/" className="flex items-center gap-2.5" onClick={() => setIsMobileMenuOpen(false)}>
+                  <BrandMark tone="dark" size="sm" />
+                  <div>
+                    <span className="font-editorial text-base font-bold tracking-[0.18em] text-[#30251F] block leading-none">
+                      AESTHIQUE
+                    </span>
+                    <span className="text-[8px] uppercase tracking-[0.2em] text-[#B97852] font-medium block mt-0.5">
+                      Little Things, Better Living.
+                    </span>
+                  </div>
+                </Link>
+                <button
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#30251F]/70 hover:text-[#30251F] rounded-full hover:bg-[#FAF7F2] transition-colors"
+                  aria-label="Close navigation menu"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              {/* Category Links */}
-              <div className="pt-2">
-                <div className="text-[10px] uppercase tracking-[0.25em] text-[#C99A68] font-bold mb-2">
-                  Browse by Category
-                </div>
-                <div className="grid grid-cols-1 gap-1">
-                  {CATEGORIES.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`/category/${cat.slug}`}
-                      className="text-xs text-[#30251F]/90 hover:text-[#B97852] py-1.5 px-2 rounded hover:bg-white flex items-center justify-between"
-                    >
-                      <span>{cat.name}</span>
-                      <span className="text-[10px] text-[#C99A68]/60">Explore</span>
+              <div className="p-5 space-y-6">
+                {/* Mobile Search input trigger */}
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsSearchOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between bg-white border border-[#E9DFD2] p-3.5 rounded-xl text-xs text-[#30251F]/70 shadow-sm active:scale-[0.99] transition-transform"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Search className="w-4 h-4 text-[#C99A68]" />
+                    <span>Search our collections...</span>
+                  </span>
+                  <span className="text-[10px] text-[#C99A68] font-semibold uppercase tracking-wider">Find</span>
+                </button>
+
+                {/* Main Nav Links */}
+                <div className="space-y-1">
+                  <div className="text-[10px] uppercase tracking-[0.25em] text-[#C99A68] font-bold pb-2 border-b border-[#E9DFD2]">
+                    Storefront
+                  </div>
+                  <nav className="flex flex-col text-sm uppercase tracking-wider font-medium text-[#30251F] divide-y divide-[#E9DFD2]/40">
+                    <Link href="/" className="min-h-[46px] hover:text-[#B97852] flex items-center justify-between">
+                      <span>Home</span>
+                      <span className="text-xs text-[#C99A68]">→</span>
                     </Link>
-                  ))}
+                    <Link href="/shop" className="min-h-[46px] hover:text-[#B97852] flex items-center justify-between">
+                      <span>Shop All Pieces</span>
+                      <span className="text-xs text-[#C99A68]">→</span>
+                    </Link>
+                    <Link href="/wishlist" className="min-h-[46px] hover:text-[#B97852] flex items-center justify-between">
+                      <span>Saved Wishlist</span>
+                      {wishlistCount > 0 ? (
+                        <span className="bg-[#B97852] text-white text-[10px] px-2.5 py-0.5 rounded-full font-bold">
+                          {wishlistCount}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-[#C99A68]">→</span>
+                      )}
+                    </Link>
+                    <Link href="/account" className="min-h-[46px] hover:text-[#B97852] flex items-center justify-between">
+                      <span>My Account &amp; Orders</span>
+                      <span className="text-xs text-[#C99A68]">→</span>
+                    </Link>
+                    <Link href="/about" className="min-h-[46px] hover:text-[#B97852] flex items-center justify-between">
+                      <span>About AESTHIQUE</span>
+                      <span className="text-xs text-[#C99A68]">→</span>
+                    </Link>
+                    <Link href="/contact" className="min-h-[46px] hover:text-[#B97852] flex items-center justify-between">
+                      <span>Contact Concierge</span>
+                      <span className="text-xs text-[#C99A68]">→</span>
+                    </Link>
+                  </nav>
+                </div>
+
+                {/* Category Links */}
+                <div className="pt-1">
+                  <div className="text-[10px] uppercase tracking-[0.25em] text-[#C99A68] font-bold mb-2">
+                    Browse by Space
+                  </div>
+                  <div className="grid grid-cols-1 gap-1">
+                    {CATEGORIES.map((cat) => (
+                      <Link
+                        key={cat.id}
+                        href={`/category/${cat.slug}`}
+                        className="min-h-[40px] text-xs text-[#30251F]/90 hover:text-[#B97852] py-2 px-3 rounded-lg hover:bg-white flex items-center justify-between transition-colors"
+                      >
+                        <span>{cat.name}</span>
+                        <span className="text-[10px] text-[#C99A68]/80 font-medium">Explore</span>
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Mobile Footer assurance */}
-            <div className="pt-6 border-t border-[#E9DFD2] text-xs text-center space-y-2">
-              <p className="font-editorial text-sm font-semibold text-[#30251F]">AESTHIQUE</p>
+            <div className="p-5 border-t border-[#E9DFD2] bg-white/60 text-xs text-center space-y-1">
+              <p className="font-editorial text-sm font-semibold text-[#30251F]">AESTHIQUE Studio</p>
               <p className="text-[10px] text-[#B97852] uppercase tracking-widest font-medium">
                 Little Things, Better Living.
               </p>

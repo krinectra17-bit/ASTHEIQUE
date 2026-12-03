@@ -110,6 +110,7 @@ export default function HomePage() {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
   const trendingCarouselRef = useRef<HTMLDivElement>(null);
+  const heroTouchStartX = useRef<number | null>(null);
 
   // Auto-advance hero slides
   useEffect(() => {
@@ -125,6 +126,20 @@ export default function HomePage() {
 
   const handleNextSlide = () => {
     setCurrentSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  };
+
+  const handleHeroTouchStart = (e: React.TouchEvent) => {
+    heroTouchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleHeroTouchEnd = (e: React.TouchEvent) => {
+    if (heroTouchStartX.current === null) return;
+    const diff = heroTouchStartX.current - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 45) {
+      if (diff > 0) handleNextSlide();
+      else handlePrevSlide();
+    }
+    heroTouchStartX.current = null;
   };
 
   const scrollTrending = (direction: 'left' | 'right') => {
@@ -152,11 +167,15 @@ export default function HomePage() {
   };
 
   return (
-    <div className="space-y-16 sm:space-y-24 pb-16 overflow-hidden">
+    <div className="space-y-12 sm:space-y-20 pb-14 sm:pb-16 overflow-x-clip">
       {/* ============================================================
-          SECTION 1: HERO CAMPAIGN CAROUSEL (Multi-Slide Editorial)
+          SECTION 1: HERO CAMPAIGN CAROUSEL (Touch-Swipeable Editorial)
           ============================================================ */}
-      <section className="relative min-h-[82vh] lg:min-h-[88vh] flex items-center justify-center bg-[#1C1613] overflow-hidden">
+      <section
+        onTouchStart={handleHeroTouchStart}
+        onTouchEnd={handleHeroTouchEnd}
+        className="relative min-h-[70svh] sm:min-h-[78vh] lg:min-h-[86vh] flex items-center justify-center bg-[#1C1613] overflow-hidden touch-pan-y"
+      >
         {/* Slides */}
         {HERO_SLIDES.map((slide, index) => (
           <div
@@ -176,41 +195,41 @@ export default function HomePage() {
               sizes="100vw"
             />
             {/* Editorial Multi-layer Gradient Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#1C1613]/85 via-[#1C1613]/50 to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#1C1613]/70 via-transparent to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#1C1613]/90 via-[#1C1613]/60 sm:via-[#1C1613]/50 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#1C1613]/80 via-transparent to-transparent" />
 
             {/* Slide Content */}
             <div className="relative h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center">
-              <div className="max-w-2xl text-left space-y-6 pt-12 pb-16">
+              <div className="max-w-2xl text-left space-y-4 sm:space-y-6 pt-8 pb-24 sm:pt-12 sm:pb-16">
                 {/* Badge Tag */}
-                <div className="inline-flex items-center gap-2 bg-[#FAF7F2]/15 backdrop-blur-md border border-[#C99A68]/50 px-3.5 py-1 rounded-full text-[#C99A68] text-xs uppercase tracking-[0.25em] font-semibold animate-fadeIn">
-                  <Sparkles className="w-3.5 h-3.5 text-[#C99A68]" />
+                <div className="inline-flex items-center gap-2 bg-[#FAF7F2]/15 backdrop-blur-md border border-[#C99A68]/50 px-3 py-1 rounded-full text-[#C99A68] text-[10px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-[0.25em] font-semibold animate-fadeIn">
+                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#C99A68] flex-shrink-0" />
                   <span>{slide.tag}</span>
                 </div>
 
                 {/* Main Headline */}
-                <h1 className="font-editorial text-4xl sm:text-5xl lg:text-6xl text-[#FAF7F2] font-bold leading-[1.12] tracking-tight">
+                <h1 className="font-editorial text-[2rem] leading-[1.1] sm:text-5xl lg:text-6xl text-[#FAF7F2] font-bold sm:leading-[1.12] tracking-tight">
                   {slide.headline}
                 </h1>
 
                 {/* Subtitle */}
-                <p className="text-sm sm:text-base text-[#FAF7F2]/90 leading-relaxed font-normal max-w-xl">
+                <p className="text-xs sm:text-base text-[#FAF7F2]/90 leading-relaxed font-normal max-w-xl line-clamp-3 sm:line-clamp-none">
                   {slide.subheadline}
                 </p>
 
                 {/* Dual CTAs */}
-                <div className="pt-2 flex flex-col sm:flex-row gap-4">
-                  <Link href={slide.primaryLink}>
-                    <Button variant="gold" size="lg" className="w-full sm:w-auto shadow-lg hover:shadow-xl">
+                <div className="pt-2 flex flex-col xs:flex-row sm:flex-row gap-3 sm:gap-4">
+                  <Link href={slide.primaryLink} className="w-full sm:w-auto">
+                    <Button variant="gold" size="lg" className="w-full sm:w-auto shadow-lg hover:shadow-xl min-h-[48px]">
                       <span>{slide.primaryCta}</span>
                       <ArrowRight className="w-4 h-4 ml-2" />
                     </Button>
                   </Link>
-                  <Link href={slide.secondaryLink}>
+                  <Link href={slide.secondaryLink} className="w-full sm:w-auto">
                     <Button
                       variant="outline"
                       size="lg"
-                      className="w-full sm:w-auto text-white border-white/80 hover:bg-white hover:text-[#1C1613] backdrop-blur-sm"
+                      className="w-full sm:w-auto text-white border-white/80 hover:bg-white hover:text-[#1C1613] backdrop-blur-sm min-h-[48px]"
                     >
                       {slide.secondaryCta}
                     </Button>
@@ -222,7 +241,7 @@ export default function HomePage() {
         ))}
 
         {/* Slide Indicators & Navigation Arrows */}
-        <div className="absolute bottom-8 right-6 sm:right-12 z-20 flex items-center gap-4">
+        <div className="absolute bottom-5 sm:bottom-8 inset-x-4 sm:inset-x-auto sm:right-12 z-20 flex items-center justify-between sm:justify-end gap-4">
           <div className="flex items-center gap-2">
             {HERO_SLIDES.map((_, idx) => (
               <button
@@ -237,17 +256,17 @@ export default function HomePage() {
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5 ml-2">
+          <div className="flex items-center gap-2 ml-2">
             <button
               onClick={handlePrevSlide}
-              className="p-2 rounded-full bg-black/40 hover:bg-black/70 text-white/80 hover:text-white backdrop-blur-sm border border-white/20 transition-colors focus:outline-none"
+              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full bg-black/45 hover:bg-black/75 text-white/90 hover:text-white backdrop-blur-sm border border-white/25 transition-colors focus:outline-none active:scale-95"
               aria-label="Previous slide"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               onClick={handleNextSlide}
-              className="p-2 rounded-full bg-black/40 hover:bg-black/70 text-white/80 hover:text-white backdrop-blur-sm border border-white/20 transition-colors focus:outline-none"
+              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full bg-black/45 hover:bg-black/75 text-white/90 hover:text-white backdrop-blur-sm border border-white/25 transition-colors focus:outline-none active:scale-95"
               aria-label="Next slide"
             >
               <ChevronRight className="w-4 h-4" />
@@ -257,10 +276,10 @@ export default function HomePage() {
       </section>
 
       {/* ============================================================
-          SECTION 2: SHOP BY CATEGORY (Modern Visual Tiles)
+          SECTION 2: SHOP BY CATEGORY (Thumb-Swipe Strip on Mobile, 5-Col Desktop)
           ============================================================ */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 border-b border-[#E9DFD2] pb-4 gap-2">
+        <div className="flex flex-row justify-between items-end mb-6 sm:mb-8 border-b border-[#E9DFD2] pb-3.5 sm:pb-4 gap-2">
           <div>
             <span className="text-[10px] uppercase tracking-[0.25em] text-[#B97852] font-semibold block">
               Curated Spaces
@@ -271,37 +290,37 @@ export default function HomePage() {
           </div>
           <Link
             href="/shop"
-            className="text-xs uppercase tracking-widest text-[#B97852] hover:text-[#30251F] font-semibold flex items-center gap-1 group"
+            className="text-[11px] sm:text-xs uppercase tracking-widest text-[#B97852] hover:text-[#30251F] font-semibold flex items-center gap-1 group whitespace-nowrap pb-0.5"
           >
-            <span>View All Categories</span>
+            <span>View All</span>
             <span className="transition-transform group-hover:translate-x-1">→</span>
           </Link>
         </div>
 
-        {/* Visual Category Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5">
+        {/* Visual Category Grid (Snap-Scroll Strip on Mobile -> 5-Col Desktop Grid) */}
+        <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-2 lg:mx-0 lg:px-0 lg:pb-0 lg:grid lg:grid-cols-5 lg:gap-5 no-scrollbar">
           {CATEGORIES.map((cat) => (
             <Link
               key={cat.id}
               href={`/category/${cat.slug}`}
-              className="group relative overflow-hidden bg-white border border-[#E9DFD2]/70 hover:border-[#C99A68] rounded-xl transition-all duration-300 shadow-sm hover:shadow-card flex flex-col"
+              className="w-[43vw] sm:w-[29vw] lg:w-auto flex-shrink-0 snap-start group relative overflow-hidden bg-white border border-[#E9DFD2]/70 hover:border-[#C99A68] rounded-xl transition-all duration-300 shadow-sm hover:shadow-card flex flex-col active:scale-[0.99]"
             >
               <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#FAF7F2]">
                 <Image
                   src={cat.imageUrl || 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=600&q=80'}
                   alt={cat.name}
                   fill
-                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-108"
-                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                  sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 20vw"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#1C1613]/70 via-transparent to-transparent opacity-60 group-hover:opacity-80 transition-opacity" />
               </div>
-              <div className="p-3 bg-white flex flex-col items-center text-center">
+              <div className="p-2.5 sm:p-3 bg-white flex flex-col items-center text-center">
                 <h3 className="font-editorial text-xs sm:text-sm font-semibold text-[#30251F] group-hover:text-[#B97852] transition-colors line-clamp-1">
                   {cat.name}
                 </h3>
                 <span className="text-[9px] uppercase tracking-wider text-[#B97852] mt-0.5 font-medium group-hover:underline">
-                  Discover Collection →
+                  Explore →
                 </span>
               </div>
             </Link>
@@ -310,10 +329,10 @@ export default function HomePage() {
       </section>
 
       {/* ============================================================
-          SECTION 3: CURATED THEMATIC COLLECTIONS (Inspired by thekiwoo.com)
+          SECTION 3: CURATED THEMATIC COLLECTIONS (Snap-Scroll Lookbook on Mobile)
           ============================================================ */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-xl mx-auto mb-10 space-y-2">
+        <div className="text-center max-w-xl mx-auto mb-7 sm:mb-10 space-y-2">
           <span className="text-[10px] uppercase tracking-[0.25em] text-[#B97852] font-semibold">
             Artisanal Stories
           </span>
@@ -325,12 +344,12 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-2 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-5 no-scrollbar">
           {CURATED_SERIES.map((series) => (
             <Link
               key={series.id}
               href={`/category/${series.slug}`}
-              className="group relative bg-white border border-[#E9DFD2] rounded-xl overflow-hidden shadow-sm hover:shadow-card transition-all"
+              className="w-[74vw] sm:w-auto flex-shrink-0 snap-start group relative bg-white border border-[#E9DFD2] rounded-xl overflow-hidden shadow-sm hover:shadow-card transition-all active:scale-[0.99]"
             >
               <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#FAF7F2]">
                 <Image
@@ -338,9 +357,9 @@ export default function HomePage() {
                   alt={series.title}
                   fill
                   className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                  sizes="(max-width: 640px) 75vw, (max-width: 1024px) 50vw, 25vw"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#1C1613]/80 via-black/20 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#1C1613]/85 via-black/20 to-transparent" />
                 <div className="absolute top-3 left-3 bg-[#1C1613]/80 backdrop-blur-sm text-[#C99A68] text-[9px] uppercase tracking-widest font-bold px-2.5 py-1 rounded-full border border-[#C99A68]/30">
                   {series.itemCount}
                 </div>
@@ -362,7 +381,7 @@ export default function HomePage() {
           SECTION 4: BESTSELLERS WITH INTERACTIVE CATEGORY TABS
           ============================================================ */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 border-b border-[#E9DFD2] pb-4 gap-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 border-b border-[#E9DFD2] pb-4 gap-3.5 sm:gap-4">
           <div>
             <span className="text-[10px] uppercase tracking-[0.25em] text-[#B97852] font-semibold block">
               Customer Favorites
@@ -372,8 +391,8 @@ export default function HomePage() {
             </h2>
           </div>
 
-          {/* Interactive Filter Tabs */}
-          <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
+          {/* Interactive Single-Row Scrollable Filter Tabs */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full sm:w-auto pb-0.5">
             {[
               { id: 'all', label: 'All Essentials' },
               { id: 'living', label: 'Living' },
@@ -385,7 +404,7 @@ export default function HomePage() {
                 key={tab.id}
                 onClick={() => setSelectedBestsellerTab(tab.id)}
                 className={cn(
-                  'px-3.5 py-1.5 rounded-full text-xs uppercase tracking-wider font-semibold transition-all focus:outline-none',
+                  'min-h-[38px] px-4 py-1.5 rounded-full text-xs uppercase tracking-wider font-semibold whitespace-nowrap flex-shrink-0 transition-all focus:outline-none active:scale-95',
                   selectedBestsellerTab === tab.id
                     ? 'bg-[#1C1613] text-[#FAF7F2] shadow-sm'
                     : 'bg-white border border-[#E9DFD2] text-[#30251F]/70 hover:text-[#30251F] hover:border-[#C99A68]'
@@ -398,15 +417,15 @@ export default function HomePage() {
         </div>
 
         {/* Product Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 animate-fadeIn">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 animate-fadeIn">
           {filteredBestsellers.slice(0, 8).map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
 
-        <div className="pt-8 text-center">
+        <div className="pt-7 sm:pt-8 text-center">
           <Link href="/shop?sort=bestseller">
-            <Button variant="outline" size="md" className="border-[#30251F] text-[#30251F] hover:bg-[#30251F] hover:text-white">
+            <Button variant="outline" size="md" className="border-[#30251F] text-[#30251F] hover:bg-[#30251F] hover:text-white min-h-[44px] px-6 rounded-full">
               <span>View All Bestselling Essentials</span>
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
@@ -517,10 +536,10 @@ export default function HomePage() {
         {/* Carousel Container */}
         <div
           ref={trendingCarouselRef}
-          className="flex gap-4 sm:gap-6 overflow-x-auto no-scrollbar scroll-smooth pb-4"
+          className="flex gap-3.5 sm:gap-6 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 no-scrollbar scroll-smooth pb-4"
         >
           {PRODUCTS.map((product) => (
-            <div key={product.id} className="min-w-[260px] sm:min-w-[280px] flex-shrink-0">
+            <div key={product.id} className="w-[68vw] sm:w-[280px] flex-shrink-0 snap-start">
               <ProductCard product={product} />
             </div>
           ))}
@@ -725,11 +744,11 @@ export default function HomePage() {
                 placeholder="Enter your email address"
                 value={newsletterEmail}
                 onChange={(e) => setNewsletterEmail(e.target.value)}
-                className="flex-1 bg-white border border-[#E9DFD2] px-4 py-3 rounded-lg text-xs text-[#30251F] placeholder:text-[#30251F]/40 focus:outline-none focus:border-[#C99A68]"
+                className="flex-1 bg-white border border-[#E9DFD2] px-4 py-3 rounded-lg text-base sm:text-xs text-[#30251F] placeholder:text-[#30251F]/40 focus:outline-none focus:border-[#C99A68]"
               />
               <button
                 type="submit"
-                className="bg-[#1C1613] hover:bg-[#30251F] text-white px-6 py-3 rounded-lg text-xs uppercase tracking-wider font-semibold transition-colors"
+                className="bg-[#1C1613] hover:bg-[#30251F] text-white px-6 py-3 min-h-[46px] rounded-lg text-xs uppercase tracking-wider font-semibold transition-colors active:scale-[0.98]"
               >
                 Join Circle
               </button>

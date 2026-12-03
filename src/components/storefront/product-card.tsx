@@ -96,18 +96,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           )}
         </div>
 
-        {/* Wishlist Button */}
+        {/* Wishlist Button (Generous 36x36 hit area) */}
         <button
           onClick={handleWishlistToggle}
           className={cn(
-            'absolute top-2.5 right-2.5 p-2 rounded-full transition-all duration-300 z-10 shadow-sm focus:outline-none',
+            'absolute top-2.5 right-2.5 w-9 h-9 inline-flex items-center justify-center rounded-full transition-all duration-300 z-10 shadow-sm focus:outline-none active:scale-90',
             isWishlisted
               ? 'bg-[#1C1613] text-[#C99A68]'
-              : 'bg-white/80 hover:bg-white text-[#30251F]/70 hover:text-[#B97852] backdrop-blur-sm'
+              : 'bg-white/85 hover:bg-white text-[#30251F]/70 hover:text-[#B97852] backdrop-blur-sm'
           )}
           aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
         >
-          <Heart className={cn('w-3.5 h-3.5 transition-transform duration-200 active:scale-125', isWishlisted && 'fill-[#C99A68]')} />
+          <Heart className={cn('w-4 h-4 transition-transform duration-200', isWishlisted && 'fill-[#C99A68]')} />
         </button>
 
         {/* Desktop Quick Add To Bag Overlay Button */}
@@ -140,23 +140,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       </div>
 
       {/* Product Content Details */}
-      <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
+      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
         <div className="space-y-1">
           {/* Category Tag */}
-          <span className="text-[10px] uppercase tracking-widest text-[#B97852] font-semibold block">
+          <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-[#B97852] font-semibold block truncate">
             {product.categoryName}
           </span>
 
           {/* Product Title */}
           <Link href={`/product/${product.slug}`} className="block group/title">
-            <h3 className="font-editorial text-sm sm:text-base font-semibold text-[#30251F] group-hover/title:text-[#B97852] transition-colors line-clamp-1 leading-snug">
+            <h3 className="font-editorial text-[13px] sm:text-base font-semibold text-[#30251F] group-hover/title:text-[#B97852] transition-colors line-clamp-2 sm:line-clamp-1 leading-snug">
               {product.name}
             </h3>
           </Link>
 
           {/* Variants info if available */}
           {product.variants && product.variants.length > 0 && (
-            <p className="text-[11px] text-[#30251F]/60">
+            <p className="text-[10px] sm:text-[11px] text-[#30251F]/60">
               {product.variants.length} {product.variants[0].variantType.toLowerCase()} options
             </p>
           )}
@@ -186,30 +186,30 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
         {/* Pricing & Mobile Quick Add */}
         <div className="pt-2 border-t border-[#E9DFD2]/50 flex items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-col xs:flex-row xs:items-baseline gap-0.5 xs:gap-1.5 min-w-0">
             <span className="text-sm sm:text-base font-semibold text-[#30251F]">
               {formatPrice(product.salePrice ?? product.regularPrice)}
             </span>
             {product.salePrice && (
-              <span className="text-xs text-[#30251F]/40 line-through">
+              <span className="text-[11px] sm:text-xs text-[#30251F]/40 line-through">
                 {formatPrice(product.regularPrice)}
               </span>
             )}
           </div>
 
-          {/* Mobile Quick Add Button */}
+          {/* Mobile Quick Add Button (Ergonomic 38x38 tap target) */}
           <button
             onClick={handleQuickAdd}
             disabled={product.stockQuantity <= 0}
             className={cn(
-              'sm:hidden p-2 rounded-lg transition-colors border',
+              'sm:hidden min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-xl transition-all border active:scale-90 flex-shrink-0',
               justAdded
                 ? 'bg-emerald-800 text-white border-emerald-800'
                 : 'bg-[#FAF7F2] text-[#30251F] hover:bg-[#30251F] hover:text-white border-[#E9DFD2]'
             )}
             aria-label={`Add ${product.name} to cart`}
           >
-            {justAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
+            {justAdded ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
           </button>
         </div>
 

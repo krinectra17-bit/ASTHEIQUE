@@ -89,7 +89,7 @@ export default function LoginPage() {
                 placeholder="patron@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9 transition-colors"
+                className="w-full min-h-[44px] bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9 transition-colors"
               />
               <Mail className="w-4 h-4 text-aesthique-copper absolute left-3 top-1/2 -translate-y-1/2" />
             </div>
@@ -114,7 +114,7 @@ export default function LoginPage() {
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9 transition-colors"
+                className="w-full min-h-[44px] bg-aesthique-ivory/50 border border-aesthique-beige rounded-xl p-3 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold pl-9 transition-colors"
               />
               <Lock className="w-4 h-4 text-aesthique-copper absolute left-3 top-1/2 -translate-y-1/2" />
             </div>

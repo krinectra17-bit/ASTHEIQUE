@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -51,6 +51,31 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [addedAnimation, setAddedAnimation] = useState(false);
   const [recentlyViewed, setRecentlyViewed] = useState<Product[]>([]);
+  const touchStartX = useRef<number | null>(null);
+
+  const uniqueImages = useMemo(() => {
+    const imgs = [product.primaryImage, ...(product.galleryImages || [])].filter(Boolean);
+    return Array.from(new Set(imgs));
+  }, [product.primaryImage, product.galleryImages]);
+
+  const activeImageIndex = Math.max(0, uniqueImages.indexOf(selectedImage));
+
+  const handleGalleryTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleGalleryTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || uniqueImages.length <= 1) return;
+    const diff = touchStartX.current - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 40) {
+      const nextIdx =
+        diff > 0
+          ? (activeImageIndex + 1) % uniqueImages.length
+          : (activeImageIndex - 1 + uniqueImages.length) % uniqueImages.length;
+      setSelectedImage(uniqueImages[nextIdx]);
+    }
+    touchStartX.current = null;
+  };
 
   const isWishlisted = isInWishlist(product.id);
   const selectedVariant = product.variants?.find((v) => v.id === selectedVariantId);
@@ -101,7 +126,7 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-12 sm:space-y-16">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-12 pb-24 sm:pb-12 space-y-10 sm:space-y-16">
       {/* Breadcrumb Navigation */}
       <nav className="flex items-center gap-1.5 text-xs text-[#30251F]/60 uppercase tracking-widest font-medium overflow-x-auto no-scrollbar">
         <Link href="/" className="hover:text-[#B97852] transition-colors whitespace-nowrap">
@@ -124,10 +149,14 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
 
       {/* Main PDP Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 items-start">
-        {/* Left Column: Gallery */}
-        <div className="space-y-4">
-          {/* Main Visual with Zoom Icon */}
-          <div className="relative aspect-[4/5] sm:aspect-square w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-2xl overflow-hidden group shadow-sm">
+        {/* Left Column: Touch-Swipeable Gallery */}
+        <div className="space-y-3 sm:space-y-4">
+          {/* Main Visual with Zoom Icon & Mobile Swipe */}
+          <div
+            onTouchStart={handleGalleryTouchStart}
+            onTouchEnd={handleGalleryTouchEnd}
+            className="relative aspect-[4/5] sm:aspect-square w-full bg-[#FAF7F2] border border-[#E9DFD2] rounded-2xl overflow-hidden group shadow-sm touch-pan-y"
+          >
             <Image
               src={selectedImage}
               alt={product.name}
@@ -138,14 +167,36 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
             />
             <button
               onClick={() => setIsZoomOpen(true)}
-              className="absolute top-4 right-4 p-2.5 bg-white/90 hover:bg-white text-[#30251F] rounded-full shadow-md transition-transform hover:scale-110 focus:outline-none"
+              className="absolute top-3.5 right-3.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center bg-white/90 hover:bg-white text-[#30251F] rounded-full shadow-md transition-transform hover:scale-110 focus:outline-none active:scale-95"
               aria-label="Enlarge image"
             >
               <Maximize2 className="w-4 h-4" />
             </button>
 
+            {/* Mobile slide dots & index pill when multiple images exist */}
+            {uniqueImages.length > 1 && (
+              <div className="absolute bottom-3 inset-x-3 flex items-center justify-between sm:hidden pointer-events-none">
+                <span className="bg-[#1C1613]/75 backdrop-blur-sm text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full">
+                  {activeImageIndex + 1} / {uniqueImages.length}
+                </span>
+                <div className="flex items-center gap-1.5 bg-[#1C1613]/60 backdrop-blur-sm px-2.5 py-1.5 rounded-full pointer-events-auto">
+                  {uniqueImages.map((img, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setSelectedImage(img)}
+                      className={cn(
+                        'h-1.5 rounded-full transition-all',
+                        activeImageIndex === idx ? 'w-4 bg-[#C99A68]' : 'w-1.5 bg-white/60'
+                      )}
+                      aria-label={`View image ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Badges */}
-            <div className="absolute top-4 left-4 flex flex-col gap-1.5 pointer-events-none">
+            <div className="absolute top-3.5 left-3.5 flex flex-col gap-1.5 pointer-events-none">
               {product.isBestseller && (
                 <span className="bg-[#1C1613] text-[#FAF7F2] text-[9px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-sm shadow-sm">
                   Bestseller
@@ -164,29 +215,31 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
             </div>
           </div>
 
-          {/* Thumbnails Row */}
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-            {[product.primaryImage, ...(product.galleryImages || [])].map((img, idx) => (
-              <button
-                key={idx}
-                onClick={() => setSelectedImage(img)}
-                className={cn(
-                  'relative w-20 h-20 flex-shrink-0 bg-[#FAF7F2] rounded-xl border transition-all overflow-hidden',
-                  selectedImage === img
-                    ? 'border-[#B97852] ring-2 ring-[#B97852]/40 shadow-sm'
-                    : 'border-[#E9DFD2] hover:border-[#C99A68] opacity-70 hover:opacity-100'
-                )}
-              >
-                <Image
-                  src={img}
-                  alt={`${product.name} thumbnail ${idx + 1}`}
-                  fill
-                  className="object-cover"
-                  sizes="80px"
-                />
-              </button>
-            ))}
-          </div>
+          {/* Deduplicated Thumbnails Row */}
+          {uniqueImages.length > 1 && (
+            <div className="flex gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar pb-1">
+              {uniqueImages.map((img, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setSelectedImage(img)}
+                  className={cn(
+                    'relative w-16 h-16 sm:w-20 sm:h-20 flex-shrink-0 bg-[#FAF7F2] rounded-xl border transition-all overflow-hidden active:scale-95',
+                    selectedImage === img
+                      ? 'border-[#B97852] ring-2 ring-[#B97852]/40 shadow-sm'
+                      : 'border-[#E9DFD2] hover:border-[#C99A68] opacity-75 hover:opacity-100'
+                  )}
+                >
+                  <Image
+                    src={img}
+                    alt={`${product.name} view ${idx + 1}`}
+                    fill
+                    className="object-cover"
+                    sizes="80px"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right Column: Product Information & Purchase Actions */}
@@ -298,24 +351,24 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="flex items-center border border-[#E9DFD2] bg-white rounded-lg overflow-hidden shadow-sm">
+              <div className="flex items-center border border-[#E9DFD2] bg-white rounded-xl overflow-hidden shadow-sm">
                 <button
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="px-3.5 py-2.5 text-[#30251F] hover:bg-[#FAF7F2] transition-colors focus:outline-none"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#30251F] hover:bg-[#FAF7F2] transition-colors focus:outline-none active:scale-95"
                   aria-label="Decrease quantity"
                 >
-                  <Minus className="w-3.5 h-3.5" />
+                  <Minus className="w-4 h-4" />
                 </button>
-                <span className="px-4 py-2 text-xs font-bold text-[#30251F] min-w-[2.5rem] text-center">
+                <span className="px-4 py-2 text-sm font-bold text-[#30251F] min-w-[2.75rem] text-center">
                   {quantity}
                 </span>
                 <button
                   onClick={() => setQuantity((q) => Math.min(maxStock, q + 1))}
                   disabled={quantity >= maxStock}
-                  className="px-3.5 py-2.5 text-[#30251F] hover:bg-[#FAF7F2] disabled:opacity-30 transition-colors focus:outline-none"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#30251F] hover:bg-[#FAF7F2] disabled:opacity-30 transition-colors focus:outline-none active:scale-95"
                   aria-label="Increase quantity"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4" />
                 </button>
               </div>
 
@@ -323,7 +376,7 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
               <button
                 onClick={() => toggleWishlist(product)}
                 className={cn(
-                  'p-3 rounded-lg border transition-all flex items-center gap-2 text-xs uppercase tracking-wider font-semibold focus:outline-none',
+                  'min-h-[44px] px-4 rounded-xl border transition-all inline-flex items-center justify-center gap-2 text-xs uppercase tracking-wider font-semibold focus:outline-none active:scale-95',
                   isWishlisted
                     ? 'border-[#B97852] bg-[#B97852]/10 text-[#B97852]'
                     : 'border-[#E9DFD2] bg-white text-[#30251F] hover:border-[#C99A68]'
@@ -553,10 +606,10 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
         </div>
       )}
 
-      {/* STICKY MOBILE BOTTOM BAR (Ensures CTA is always accessible on mobile) */}
-      <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E9DFD2] p-3 z-30 shadow-2xl flex items-center justify-between gap-3 animate-slideUp">
+      {/* STICKY MOBILE BOTTOM BAR (Thumb-Zone Purchase Bar with Safe-Area Support) */}
+      <div className="sm:hidden fixed bottom-0 inset-x-0 luxury-glass border-t border-[#E9DFD2] px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] z-30 shadow-elevated flex items-center justify-between gap-2.5 animate-slideUp">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="relative w-10 h-10 rounded bg-[#FAF7F2] overflow-hidden border border-[#E9DFD2] flex-shrink-0">
+          <div className="relative w-10 h-10 rounded-lg bg-[#FAF7F2] overflow-hidden border border-[#E9DFD2] flex-shrink-0">
             <Image
               src={selectedImage}
               alt={product.name}
@@ -575,13 +628,35 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={handleAddToCart}
-          className="bg-[#1C1613] hover:bg-black text-[#FAF7F2] text-xs uppercase tracking-wider font-semibold py-2.5 px-4 rounded-lg flex items-center gap-1.5 flex-shrink-0 shadow-md"
-        >
-          <ShoppingBag className="w-3.5 h-3.5 text-[#C99A68]" />
-          <span>Add to Bag</span>
-        </button>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <button
+            onClick={handleAddToCart}
+            className={cn(
+              'min-h-[42px] text-[11px] uppercase tracking-wider font-semibold px-3.5 rounded-xl flex items-center gap-1.5 shadow-md active:scale-95 transition-all',
+              addedAnimation
+                ? 'bg-emerald-900 text-white'
+                : 'bg-[#1C1613] hover:bg-black text-[#FAF7F2]'
+            )}
+          >
+            {addedAnimation ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Added</span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="w-3.5 h-3.5 text-[#C99A68]" />
+                <span>Add</span>
+              </>
+            )}
+          </button>
+          <button
+            onClick={handleBuyNow}
+            className="min-h-[42px] bg-[#C99A68] hover:bg-[#B97852] text-white text-[11px] uppercase tracking-wider font-semibold px-3.5 rounded-xl shadow-md active:scale-95 transition-all"
+          >
+            Buy
+          </button>
+        </div>
       </div>
 
       {/* Image Zoom Modal */}

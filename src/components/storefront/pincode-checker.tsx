@@ -62,7 +62,7 @@ export const PincodeChecker: React.FC = () => {
   };
 
   return (
-    <div className="bg-aesthique-cream/70 border border-aesthique-beige/70 p-4 space-y-3">
+    <div className="bg-aesthique-cream/70 border border-aesthique-beige/70 rounded-xl p-4 space-y-3">
       <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-semibold text-aesthique-espresso">
         <MapPin className="w-4 h-4 text-aesthique-copper" />
         <span>Check Delivery & Pincode Serviceability</span>
@@ -71,6 +71,7 @@ export const PincodeChecker: React.FC = () => {
       <form onSubmit={handleCheck} className="flex gap-2">
         <input
           type="text"
+          inputMode="numeric"
           maxLength={6}
           placeholder="Enter 6-digit Pincode"
           value={pincode}
@@ -78,12 +79,12 @@ export const PincodeChecker: React.FC = () => {
             setPincode(e.target.value.replace(/\D/g, ''));
             if (status.checked) setStatus({ checked: false });
           }}
-          className="flex-1 bg-white border border-aesthique-beige px-3 py-2 text-xs text-aesthique-espresso tracking-widest placeholder:tracking-normal placeholder:text-aesthique-espresso/40 focus:outline-none focus:border-aesthique-gold"
+          className="flex-1 min-h-[42px] bg-white border border-aesthique-beige rounded-lg px-3 py-2 text-base sm:text-xs text-aesthique-espresso tracking-widest placeholder:tracking-normal placeholder:text-aesthique-espresso/40 focus:outline-none focus:border-aesthique-gold"
         />
         <button
           type="submit"
           disabled={loading || pincode.length !== 6}
-          className="bg-aesthique-espresso text-aesthique-ivory text-xs uppercase tracking-widest px-4 py-2 hover:bg-black disabled:opacity-40 transition-colors font-medium"
+          className="min-h-[42px] bg-aesthique-espresso text-aesthique-ivory text-xs uppercase tracking-widest px-4 py-2 rounded-lg hover:bg-black disabled:opacity-40 transition-colors font-medium active:scale-95"
         >
           {loading ? 'Checking...' : 'Check'}
         </button>
