@@ -94,8 +94,24 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
   const [isValidatingUrl, setIsValidatingUrl] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [storageReady, setStorageReady] = useState<boolean | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    fetch('/api/admin/upload-image')
+      .then((r) => r.json())
+      .then((d) => {
+        setStorageReady(Boolean(d?.configured));
+      })
+      .catch(() => {
+        setStorageReady(false);
+      });
+  }, [isModalOpen]);
 
   const collectionOptions = categories.map((c) => ({ slug: c.slug, name: c.name }));
 
@@ -214,12 +230,12 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
   const processSelectedFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setFormError(null);
+    setUploadNotice(null);
     const files = Array.from(fileList);
     setUploadProgress({ done: 0, total: files.length });
 
     try {
       const uploaded: DraftMediaItem[] = [];
-      let fallbackWarning: string | null = null;
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
@@ -228,9 +244,6 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
         }
         const res = await uploadAdminProductImage(file, 'products');
         uploaded.push({ url: res.url, source: 'gallery' });
-        if (res.warning) {
-          fallbackWarning = res.warning;
-        }
         setUploadProgress({ done: i + 1, total: files.length });
       }
 
@@ -240,11 +253,12 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
         return [...prev, ...uniqueNew];
       });
 
-      if (fallbackWarning) {
-        setUploadNotice(fallbackWarning);
-      }
+      setUploadNotice({
+        tone: 'success',
+        text: `Uploaded ${uploaded.length} photo${uploaded.length > 1 ? 's' : ''} permanently to Supabase Storage.`,
+      });
     } catch (err: any) {
-      setFormError(err?.message || 'Failed to upload photo from gallery.');
+      setFormError(err?.message || 'Failed to upload photo to Supabase Storage.');
     } finally {
       setUploadProgress(null);
       if (galleryInputRef.current) {
@@ -951,10 +965,29 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                   </div>
                 )}
 
+                {storageReady === false && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 text-[11px] text-rose-900 flex items-start gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-700 flex-shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Cloud Storage not configured:</strong> <code>SUPABASE_SERVICE_ROLE_KEY</code> is missing from server environment variables (.env.local / Vercel). Configure it to enable permanent gallery file uploads, or paste hosted image links via <strong>Image URL</strong>.
+                    </span>
+                  </div>
+                )}
+
                 {uploadNotice && (
-                  <div className="p-2.5 bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
-                    <AlertCircle className="w-3.5 h-3.5 text-amber-700 flex-shrink-0 mt-0.5" />
-                    <span>{uploadNotice}</span>
+                  <div
+                    className={`p-2.5 border text-[11px] flex items-start gap-2 ${
+                      uploadNotice.tone === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : 'bg-rose-50 border-rose-200 text-rose-900'
+                    }`}
+                  >
+                    <AlertCircle
+                      className={`w-3.5 h-3.5 flex-shrink-0 mt-0.5 ${
+                        uploadNotice.tone === 'success' ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    />
+                    <span>{uploadNotice.text}</span>
                   </div>
                 )}
 

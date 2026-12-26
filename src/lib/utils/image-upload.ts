@@ -1,7 +1,7 @@
 export interface UploadedImageResult {
   url: string;
-  storage: 'supabase' | 'inline-fallback';
-  warning?: string;
+  storage: 'supabase';
+  path?: string;
 }
 
 const MAX_CLIENT_UPLOAD_DIMENSION = 1400;
@@ -72,6 +72,10 @@ async function compressImageForUpload(file: File): Promise<File> {
   });
 }
 
+/**
+ * Permanently uploads an image via the server-side admin storage route.
+ * Throws an actionable error if cloud storage is unavailable (never silently falls back to inline preview URLs).
+ */
 export async function uploadAdminProductImage(
   file: File,
   folder: 'products' | 'categories' | 'banners' = 'products'
@@ -87,14 +91,29 @@ export async function uploadAdminProductImage(
     body: formData,
   });
 
-  const data = await response.json();
-  if (!response.ok || !data.success || !data.url) {
-    throw new Error(data.error || 'Failed to upload image.');
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('Server returned an unexpected response while uploading image.');
+  }
+
+  if (
+    !response.ok ||
+    !data?.success ||
+    data?.storage !== 'supabase' ||
+    typeof data?.url !== 'string' ||
+    data.url.startsWith('data:')
+  ) {
+    throw new Error(
+      data?.error ||
+        'Image upload failed: permanent cloud storage is unavailable.'
+    );
   }
 
   return {
     url: data.url,
-    storage: data.storage,
-    warning: data.warning,
+    storage: 'supabase',
+    path: data.path,
   };
 }

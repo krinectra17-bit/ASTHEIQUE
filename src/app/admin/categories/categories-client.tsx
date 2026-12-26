@@ -96,6 +96,7 @@ export function CategoriesClient({ initialCategories }: { initialCategories: Adm
   const handleCategoryPhotoUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setActionError(null);
+    setActionSuccess(null);
     setIsUploadingImage(true);
     try {
       const file = files[0];
@@ -104,9 +105,7 @@ export function CategoriesClient({ initialCategories }: { initialCategories: Adm
       }
       const res = await uploadAdminProductImage(file, 'categories');
       setFormData((prev) => ({ ...prev, imageUrl: res.url }));
-      if (res.warning) {
-        setActionSuccess(res.warning);
-      }
+      setActionSuccess('Category image uploaded permanently to Supabase Storage.');
     } catch (err: any) {
       setActionError(err?.message || 'Failed to upload category image.');
     } finally {

@@ -51,9 +51,7 @@ export function BannersClient({ initialBanners }: { initialBanners: AdminBanner[
     try {
       const uploaded = await uploadAdminProductImage(file, 'banners');
       setFormData((p) => ({ ...p, imageUrl: uploaded.url }));
-      if (uploaded.warning) {
-        setFeedback({ type: 'success', text: `Uploaded (${uploaded.warning})` });
-      }
+      setFeedback({ type: 'success', text: 'Banner image uploaded permanently to Supabase Storage.' });
     } catch (err: any) {
       setFeedback({ type: 'error', text: err?.message || 'Failed to upload banner image.' });
     } finally {

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth';
 import { getAdminClient } from '@/lib/supabase/admin';
@@ -34,6 +35,49 @@ function sanitizeBaseName(fileName: string): string {
   return cleaned.slice(0, 48) || 'product-photo';
 }
 
+/**
+ * Inspects Supabase Storage readiness for authorized admin sessions (never returns secrets).
+ */
+export async function GET(request: NextRequest) {
+  const adminToken = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
+  const { valid } = await verifyAdminSessionToken(adminToken);
+
+  if (!valid) {
+    return NextResponse.json(
+      { success: false, error: 'Unauthorized administrative access' },
+      { status: 401 }
+    );
+  }
+
+  const admin = getAdminClient();
+  if (!admin) {
+    return NextResponse.json(
+      {
+        success: false,
+        configured: false,
+        bucket: BUCKET_NAME,
+        error:
+          'SUPABASE_SERVICE_ROLE_KEY is missing in server environment variables. Permanent Supabase Storage uploads require SUPABASE_SERVICE_ROLE_KEY on the server.',
+      },
+      { status: 200 }
+    );
+  }
+
+  const { data: bucket, error: bucketError } = await admin.storage.getBucket(BUCKET_NAME);
+  return NextResponse.json({
+    success: true,
+    configured: true,
+    bucket: BUCKET_NAME,
+    bucketExists: Boolean(bucket) && !bucketError,
+    isPublic: Boolean(bucket?.public),
+    error: bucketError?.message || null,
+  });
+}
+
+/**
+ * Server-side authenticated upload directly into Supabase Storage (`product-images` bucket).
+ * Rejects cleanly if credentials, bucket, or Supabase Storage connectivity are unavailable.
+ */
 export async function POST(request: NextRequest) {
   try {
     const adminToken = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
@@ -43,6 +87,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized administrative access' },
         { status: 401 }
+      );
+    }
+
+    const admin = getAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Supabase Storage upload is not configured: SUPABASE_SERVICE_ROLE_KEY is missing from server environment variables (.env.local / Vercel). Add SUPABASE_SERVICE_ROLE_KEY or use the Image URL tab.',
+        },
+        { status: 503 }
       );
     }
 
@@ -78,66 +134,83 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const arrayBuffer = await fileEntry.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    const admin = getAdminClient();
+    // Verify bucket existence and auto-provision with public read access if missing
+    const { data: existingBucket, error: bucketCheckError } =
+      await admin.storage.getBucket(BUCKET_NAME);
 
-    if (admin) {
-      try {
-        const { error: bucketCheckError } = await admin.storage.getBucket(BUCKET_NAME);
-        if (bucketCheckError) {
-          await admin.storage.createBucket(BUCKET_NAME, {
-            public: true,
-            fileSizeLimit: MAX_FILE_BYTES,
-          });
-        }
+    if (bucketCheckError || !existingBucket) {
+      const { error: createBucketError } = await admin.storage.createBucket(BUCKET_NAME, {
+        public: true,
+        fileSizeLimit: MAX_FILE_BYTES,
+        allowedMimeTypes: Array.from(ALLOWED_MIME_TYPES),
+      });
 
-        const ext = inferExtension(fileEntry.type, fileEntry.name);
-        const safeName = sanitizeBaseName(fileEntry.name);
-        const objectPath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}.${ext}`;
-
-        const { error: uploadError } = await admin.storage
-          .from(BUCKET_NAME)
-          .upload(objectPath, buffer, {
-            contentType: fileEntry.type,
-            cacheControl: '31536000',
-            upsert: false,
-          });
-
-        if (!uploadError) {
-          const {
-            data: { publicUrl },
-          } = admin.storage.from(BUCKET_NAME).getPublicUrl(objectPath);
-
-          if (publicUrl) {
-            return NextResponse.json({
-              success: true,
-              url: publicUrl,
-              storage: 'supabase',
-            });
-          }
-        }
-      } catch {
-        // Fall through cleanly to preview inline mode if cloud storage is paused or unreachable
+      if (
+        createBucketError &&
+        !createBucketError.message?.toLowerCase().includes('already exists')
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Supabase Storage bucket "${BUCKET_NAME}" unavailable: ${createBucketError.message}`,
+          },
+          { status: 502 }
+        );
       }
     }
 
-    // Fallback: encode compressed upload as inline data URL so gallery uploads work seamlessly even offline
-    const base64 = buffer.toString('base64');
-    const dataUrl = `data:${fileEntry.type};base64,${base64}`;
+    const arrayBuffer = await fileEntry.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    const ext = inferExtension(fileEntry.type, fileEntry.name);
+    const safeName = sanitizeBaseName(fileEntry.name);
+    const uniqueId = crypto.randomUUID().slice(0, 8);
+    const objectPath = `${folder}/${Date.now()}-${uniqueId}-${safeName}.${ext}`;
+
+    const { error: uploadError } = await admin.storage
+      .from(BUCKET_NAME)
+      .upload(objectPath, buffer, {
+        contentType: fileEntry.type,
+        cacheControl: '31536000',
+        upsert: false,
+      });
+
+    if (uploadError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Supabase Storage upload failed: ${uploadError.message}`,
+        },
+        { status: 502 }
+      );
+    }
+
+    const {
+      data: { publicUrl },
+    } = admin.storage.from(BUCKET_NAME).getPublicUrl(objectPath);
+
+    if (!publicUrl) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Image uploaded but could not resolve public CDN URL from Supabase Storage.',
+        },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
-      url: dataUrl,
-      storage: 'inline-fallback',
-      warning:
-        'Cloud storage is currently unavailable (Supabase paused or SUPABASE_SERVICE_ROLE_KEY missing). Image attached for session preview.',
+      url: publicUrl,
+      storage: 'supabase',
+      bucket: BUCKET_NAME,
+      path: objectPath,
     });
   } catch (error: any) {
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || 'Failed to upload product image.',
+        error: error?.message || 'Unexpected error during image upload.',
       },
       { status: 500 }
     );

@@ -562,6 +562,12 @@ export async function createAdminProduct(data: {
   if (orderedImages.length === 0) {
     return { success: false, error: 'At least one product photo (upload or URL) is required.' };
   }
+  if (orderedImages.some((u) => u.startsWith('data:'))) {
+    return {
+      success: false,
+      error: 'Temporary base64 previews cannot be saved. Configure SUPABASE_SERVICE_ROLE_KEY or enter a valid hosted HTTPS image URL.',
+    };
+  }
 
   const baseSlug =
     cleanName
@@ -740,6 +746,12 @@ export async function updateAdminProduct(
   );
   if (orderedImages.length === 0) {
     return { success: false, error: 'At least one product photo is required.' };
+  }
+  if (orderedImages.some((u) => u.startsWith('data:'))) {
+    return {
+      success: false,
+      error: 'Temporary base64 previews cannot be saved. Configure SUPABASE_SERVICE_ROLE_KEY or enter a valid hosted HTTPS image URL.',
+    };
   }
 
   try {
