@@ -227,7 +227,12 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
                                           <span className="font-semibold block text-aesthique-espresso">
                                             {item.productName}
                                           </span>
-                                          <span className="text-[10px] text-aesthique-copper block font-mono">
+                                          {item.variantName && (
+                                            <span className="inline-block mt-0.5 text-[11px] font-semibold text-aesthique-espresso bg-aesthique-ivory border border-aesthique-beige px-2 py-0.5 rounded">
+                                              {item.variantName}
+                                            </span>
+                                          )}
+                                          <span className="text-[10px] text-aesthique-copper block font-mono mt-0.5">
                                             {item.sku} • GST: {item.gstRate ?? 18}%
                                             {item.taxAmount !== undefined ? ` (${formatPrice(item.taxAmount)} incl.)` : ''}
                                           </span>

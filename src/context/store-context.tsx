@@ -36,6 +36,11 @@ const DEFAULT_STORE_SETTINGS: PublicStoreSettingsState = {
   currencySymbol: '₹',
 };
 
+export interface SelectedProductVariantsInput {
+  color?: { name: string; hex?: string | null } | null;
+  size?: string | null;
+}
+
 interface StoreContextType {
   cart: CartItem[];
   wishlist: Product[];
@@ -47,7 +52,12 @@ interface StoreContextType {
   isSearchOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   setIsSearchOpen: (open: boolean) => void;
-  addToCart: (product: Product, quantity?: number, variantId?: string | null) => void;
+  addToCart: (
+    product: Product,
+    quantity?: number,
+    variantId?: string | null,
+    selectedVariants?: SelectedProductVariantsInput
+  ) => void;
   removeFromCart: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -180,7 +190,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const pricing = calculateCartPricing(cart, appliedCoupon, shippingConfig);
 
-  const addToCart = (product: Product, quantity = 1, variantId?: string | null) => {
+  const addToCart = (
+    product: Product,
+    quantity = 1,
+    variantId?: string | null,
+    selectedVariants?: SelectedProductVariantsInput
+  ) => {
     const selectedVariant = variantId
       ? product.variants?.find((v) => v.id === variantId)
       : undefined;
@@ -188,7 +203,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const unitPrice = (product.salePrice ?? product.regularPrice) + (selectedVariant?.priceAdjustment ?? 0);
     const itemSku = selectedVariant ? selectedVariant.sku : product.sku;
     const itemMaxStock = selectedVariant ? selectedVariant.stockQuantity : product.stockQuantity;
-    const cartItemId = `${product.id}-${variantId || 'standard'}`;
+
+    const colorName = selectedVariants?.color?.name?.trim() || null;
+    const sizeLabel = selectedVariants?.size?.trim() || null;
+
+    const variantParts: string[] = [];
+    if (colorName) variantParts.push(`Colour: ${colorName}`);
+    if (sizeLabel) variantParts.push(`Size: ${sizeLabel}`);
+    const computedVariantName =
+      variantParts.length > 0
+        ? variantParts.join(' • ')
+        : selectedVariant
+        ? `${selectedVariant.variantType}: ${selectedVariant.variantValue}`
+        : null;
+
+    const cartKeySuffix =
+      variantParts.length > 0
+        ? [colorName || 'nocolor', sizeLabel || 'nosize']
+            .map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+            .join('_')
+        : variantId || 'standard';
+
+    const cartItemId = `${product.id}-${cartKeySuffix}`;
 
     setCart((prev) => {
       const existingIndex = prev.findIndex((item) => item.id === cartItemId);
@@ -203,9 +239,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const newItem: CartItem = {
         id: cartItemId,
         productId: product.id,
-        variantId: variantId || null,
+        variantId: variantParts.length > 0 ? null : variantId || null,
         productName: product.name,
-        variantName: selectedVariant ? `${selectedVariant.variantType}: ${selectedVariant.variantValue}` : null,
+        variantName: computedVariantName,
+        selectedColor: colorName ? { name: colorName, hex: selectedVariants?.color?.hex || null } : null,
+        selectedSize: sizeLabel,
         sku: itemSku,
         unitPrice,
         gstRate: product.gstRate ?? 18,

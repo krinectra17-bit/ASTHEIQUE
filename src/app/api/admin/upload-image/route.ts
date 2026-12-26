@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error:
-            'Supabase Storage upload is not configured: SUPABASE_SERVICE_ROLE_KEY is missing from server environment variables (.env.local / Vercel). Add SUPABASE_SERVICE_ROLE_KEY or use the Image URL tab.',
+            'Supabase Storage upload is not configured: SUPABASE_SERVICE_ROLE_KEY is missing from server environment variables (.env.local / Hostinger). Add SUPABASE_SERVICE_ROLE_KEY or use the Image URL tab.',
         },
         { status: 503 }
       );

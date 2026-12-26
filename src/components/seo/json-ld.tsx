@@ -1,14 +1,16 @@
 import React from 'react';
 import { Product } from '@/types';
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://aesthique.com').replace(/\/$/, '');
+
 export function OrganizationJsonLd() {
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: 'AESTHIQUE',
     alternateName: 'Aesthique Living',
-    url: 'https://aesthique.com',
-    logo: 'https://aesthique.com/brand/aesthique-logo.png',
+    url: SITE_URL,
+    logo: `${SITE_URL}/brand/aesthique-logo.png`,
     description: 'The cutest things, just a click away. Cute, trendy lifestyle & gifting essentials.',
     contactPoint: {
       '@type': 'ContactPoint',
@@ -32,12 +34,12 @@ export function WebSiteJsonLd() {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: 'AESTHIQUE',
-    url: 'https://aesthique.com',
+    url: SITE_URL,
     potentialAction: {
       '@type': 'SearchAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: 'https://aesthique.com/shop?search={search_term_string}',
+        urlTemplate: `${SITE_URL}/shop?search={search_term_string}`,
       },
       'query-input': 'required name=search_term_string',
     },
@@ -68,7 +70,7 @@ export function ProductJsonLd({ product }: { product: Product }) {
     },
     offers: {
       '@type': 'Offer',
-      url: `https://aesthique.com/product/${product.slug}`,
+      url: `${SITE_URL}/product/${product.slug}`,
       priceCurrency: 'INR',
       price,
       priceValidUntil: new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),

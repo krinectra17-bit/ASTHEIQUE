@@ -179,8 +179,14 @@ export const CartDrawer: React.FC = () => {
                             </h4>
                           </div>
                           {item.variantName && (
-                            <p className="text-[11px] text-[#B97852] mt-0.5">
-                              {item.variantName}
+                            <p className="flex items-center gap-1.5 text-[11px] text-[#B97852] mt-0.5 font-medium">
+                              {item.selectedColor?.hex && (
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full border border-[#30251F]/25 flex-shrink-0"
+                                  style={{ backgroundColor: item.selectedColor.hex }}
+                                />
+                              )}
+                              <span>{item.variantName}</span>
                             </p>
                           )}
                           <p className="text-xs font-semibold text-[#30251F] mt-1">

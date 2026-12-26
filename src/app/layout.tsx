@@ -20,6 +20,8 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: 'swap',
 });
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://aesthique.com').replace(/\/$/, '');
+
 export const metadata: Metadata = {
   title: {
     default: 'AESTHIQUE — The cutest things, just a click away',
@@ -37,12 +39,12 @@ export const metadata: Metadata = {
     'mindful living',
   ],
   authors: [{ name: 'AESTHIQUE Studio' }],
-  metadataBase: new URL('https://aesthique.com'),
+  metadataBase: new URL(SITE_URL),
   openGraph: {
     title: 'AESTHIQUE — The cutest things, just a click away',
     description:
       'Discover cute, trendy and everyday essentials, plushies, drinkware, stationery and gifts at AESTHIQUE.',
-    url: 'https://aesthique.com',
+    url: SITE_URL,
     siteName: 'AESTHIQUE',
     images: [
       {

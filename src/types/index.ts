@@ -21,6 +21,7 @@ export type ProductVariant = {
   name: string;
   variantType: 'Color' | 'Size' | 'Material' | 'Style';
   variantValue: string;
+  hexCode?: string | null;
   priceAdjustment: number;
   imageUrl?: string | null;
   isActive: boolean;
@@ -100,6 +101,11 @@ export type CartItem = {
   variantId?: string | null;
   productName: string;
   variantName?: string | null;
+  selectedColor?: {
+    name: string;
+    hex?: string | null;
+  } | null;
+  selectedSize?: string | null;
   sku: string;
   unitPrice: number;
   gstRate?: number;

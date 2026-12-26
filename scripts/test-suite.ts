@@ -3,7 +3,14 @@ import { validateCoupon } from '../src/lib/coupons/service';
 import { checkStockAvailability, reserveStock, releaseStock, commitStock } from '../src/lib/inventory/service';
 import { verifyPaymentSignature } from '../src/lib/razorpay/client';
 import { checkPincodeServiceability } from '../src/lib/shiprocket/client';
-import { CartItem, Coupon } from '../src/types';
+import { createOrder, localOrdersStore } from '../src/lib/checkout/service';
+import {
+  encodeColorVariantName,
+  extractVariantColorHex,
+  formatSelectedVariantLabel,
+  splitProductVariants,
+} from '../src/lib/variants/presets';
+import { CartItem, Coupon, ProductVariant } from '../src/types';
 import crypto from 'crypto';
 
 interface TestResult {
@@ -266,6 +273,146 @@ async function runTestSuite() {
   assert(
     mumbaiPincode.codAvailable === true,
     'Cash on Delivery supported across metropolitan hubs'
+  );
+
+  // ------------------------------------------------------------------
+  // SUITE 6: Colour & Size Variants & Order Persistence
+  // ------------------------------------------------------------------
+  console.log('\nSUITE 6: Product Variants (Colours & Sizes) & Order Flow');
+
+  const encodedColor = encodeColorVariantName('Blush Pink', '#F4B8C8');
+  assert(
+    extractVariantColorHex({ name: encodedColor, variant_value: 'Blush Pink' }) === '#F4B8C8',
+    'HEX colour swatch extracts reliably even before DB hex_code column is added'
+  );
+
+  const sampleVariants: ProductVariant[] = [
+    {
+      id: 'v-c1',
+      productId: 'prod-1',
+      sku: 'SKU-CLR-1',
+      name: encodedColor,
+      variantType: 'Color',
+      variantValue: 'Blush Pink',
+      hexCode: '#F4B8C8',
+      priceAdjustment: 0,
+      isActive: true,
+      stockQuantity: 10,
+    },
+    {
+      id: 'v-s1',
+      productId: 'prod-1',
+      sku: 'SKU-SZ-1',
+      name: 'Size: M',
+      variantType: 'Size',
+      variantValue: 'M',
+      priceAdjustment: 0,
+      isActive: true,
+      stockQuantity: 10,
+    },
+  ];
+  const split = splitProductVariants(sampleVariants);
+  assert(
+    split.colors.length === 1 && split.sizes.length === 1,
+    'Independent Color and Size variants partition cleanly'
+  );
+
+  const formattedLabel = formatSelectedVariantLabel({ colorName: 'Blush Pink', sizeLabel: 'M' });
+  assert(
+    formattedLabel === 'Colour: Blush Pink • Size: M',
+    'Selected Colour & Size format cleanly for Cart, Checkout, and Order Details'
+  );
+
+  // Confirm missing/invalid variant on variant-enabled product is strictly rejected
+  const rejectedOrderRes = await createOrder({
+    items: [
+      {
+        productId: 'prod-1',
+        variantId: null,
+        selectedColor: { name: 'NonExistentColor', hex: '#000000' },
+        quantity: 1,
+      },
+    ],
+    shippingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    billingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    paymentMethod: 'COD',
+    customerEmail: 'variant-test@example.com',
+    customerPhone: '9876543210',
+  });
+  assert(
+    rejectedOrderRes.success === false,
+    'Order strictly rejects unconfigured or missing required variant selection'
+  );
+
+  // Confirm valid Colour + Size persists into saved Order & OrderItem
+  const orderRes = await createOrder({
+    items: [
+      {
+        productId: 'prod-1',
+        variantId: null,
+        selectedColor: { name: 'Ivory Cream', hex: '#F8F4ED' },
+        selectedSize: 'M',
+        quantity: 1,
+      },
+    ],
+    shippingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    billingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    paymentMethod: 'COD',
+    customerEmail: 'variant-test@example.com',
+    customerPhone: '9876543210',
+  });
+  const savedVariantOrder = orderRes.orderNumber ? localOrdersStore.get(orderRes.orderNumber) : null;
+  assert(
+    Boolean(orderRes.success && savedVariantOrder?.items?.[0]?.variantName === 'Colour: Ivory Cream • Size: M'),
+    'Checkout order flow persists exact selected Colour & Size onto order items'
   );
 
   // ------------------------------------------------------------------

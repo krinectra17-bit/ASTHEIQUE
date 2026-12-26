@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Product } from '@/types';
 import { useStore } from '@/context/store-context';
 import { formatPrice, calculateDiscount } from '@/lib/utils';
+import { splitProductVariants } from '@/lib/variants/presets';
 import { Button } from '@/components/ui/button';
 import { PincodeChecker } from '@/components/storefront/pincode-checker';
 import { ProductCard } from '@/components/storefront/product-card';
@@ -42,10 +43,18 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
   const router = useRouter();
   const { addToCart, toggleWishlist, isInWishlist } = useStore();
 
-  const [selectedImage, setSelectedImage] = useState<string>(product.primaryImage);
-  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    product.variants?.[0]?.id || null
+  const { colors: colorVariants, sizes: sizeVariants, others: otherVariants } = useMemo(
+    () => splitProductVariants(product.variants),
+    [product.variants]
   );
+
+  const [selectedImage, setSelectedImage] = useState<string>(product.primaryImage);
+  const [selectedColor, setSelectedColor] = useState<{ name: string; hex?: string | null } | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
+    otherVariants[0]?.id || null
+  );
+  const [variantError, setVariantError] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<'details' | 'specs' | 'shipping' | 'care'>('details');
   const [isZoomOpen, setIsZoomOpen] = useState(false);
@@ -106,14 +115,35 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
     }
   }, [product.id]);
 
+  const validateRequiredVariants = (): boolean => {
+    if (colorVariants.length > 0 && !selectedColor) {
+      setVariantError('Please select a colour before adding to bag.');
+      return false;
+    }
+    if (sizeVariants.length > 0 && !selectedSize) {
+      setVariantError('Please select a size before adding to bag.');
+      return false;
+    }
+    setVariantError(null);
+    return true;
+  };
+
   const handleAddToCart = () => {
-    addToCart(product, quantity, selectedVariantId);
+    if (!validateRequiredVariants()) return;
+    addToCart(product, quantity, selectedVariantId, {
+      color: selectedColor,
+      size: selectedSize,
+    });
     setAddedAnimation(true);
     setTimeout(() => setAddedAnimation(false), 2000);
   };
 
   const handleBuyNow = () => {
-    addToCart(product, quantity, selectedVariantId);
+    if (!validateRequiredVariants()) return;
+    addToCart(product, quantity, selectedVariantId, {
+      color: selectedColor,
+      size: selectedSize,
+    });
     router.push('/checkout');
   };
 
@@ -298,21 +328,114 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
             {product.shortDescription}
           </p>
 
-          {/* Variants Selection */}
-          {product.variants && product.variants.length > 0 && (
+          {/* Independent Colour Variants Selector */}
+          {colorVariants.length > 0 && (
             <div className="space-y-3 pt-2">
               <div className="flex justify-between items-center text-xs">
                 <span className="uppercase tracking-wider font-semibold text-[#30251F]">
-                  Select {product.variants[0].variantType}:
+                  Colour: <span className="text-rose-600">*</span>
+                </span>
+                <span className="text-[#B97852] font-semibold">
+                  {selectedColor ? selectedColor.name : 'Select a colour'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {colorVariants.map((c) => {
+                  const isSelected = selectedColor?.name === c.variantValue;
+                  const swatchHex = c.hexCode || '#F4B8C8';
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedColor({ name: c.variantValue, hex: swatchHex });
+                        setVariantError(null);
+                        if (c.imageUrl) setSelectedImage(c.imageUrl);
+                      }}
+                      title={c.variantValue}
+                      aria-label={`Select colour ${c.variantValue}`}
+                      className={cn(
+                        'flex items-center gap-2 px-3 py-2 rounded-full border transition-all text-xs font-medium focus:outline-none',
+                        isSelected
+                          ? 'border-[#30251F] bg-[#1C1613] text-[#FAF7F2] ring-2 ring-[#C99A68]/40 shadow-sm'
+                          : 'border-[#E9DFD2] bg-white text-[#30251F] hover:border-[#C99A68]'
+                      )}
+                    >
+                      <span
+                        className="w-5 h-5 rounded-full border border-black/20 flex items-center justify-center flex-shrink-0"
+                        style={{ backgroundColor: swatchHex }}
+                      >
+                        {isSelected && (
+                          <Check className="w-3 h-3 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]" />
+                        )}
+                      </span>
+                      <span>{c.variantValue}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Independent Size Variants Selector */}
+          {sizeVariants.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="uppercase tracking-wider font-semibold text-[#30251F]">
+                  Size: <span className="text-rose-600">*</span>
+                </span>
+                <span className="text-[#B97852] font-semibold">
+                  {selectedSize ? selectedSize : 'Select a size'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {sizeVariants.map((s) => {
+                  const isSelected = selectedSize === s.variantValue;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSize(s.variantValue);
+                        setVariantError(null);
+                      }}
+                      className={cn(
+                        'min-w-[48px] px-4 py-2.5 text-xs uppercase tracking-wider rounded-lg transition-all border font-semibold focus:outline-none',
+                        isSelected
+                          ? 'border-[#30251F] bg-[#1C1613] text-[#FAF7F2] shadow-sm'
+                          : 'border-[#E9DFD2] bg-white text-[#30251F] hover:border-[#C99A68]'
+                      )}
+                    >
+                      {s.variantValue}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {variantError && (
+            <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+              {variantError}
+            </p>
+          )}
+
+          {/* Legacy Single-Attribute Style/Material Variants */}
+          {otherVariants.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="uppercase tracking-wider font-semibold text-[#30251F]">
+                  Select {otherVariants[0].variantType}:
                 </span>
                 <span className="text-[#B97852] font-semibold">
                   {selectedVariant?.variantValue}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2.5">
-                {product.variants.map((v) => (
+                {otherVariants.map((v) => (
                   <button
                     key={v.id}
+                    type="button"
                     onClick={() => handleVariantSelect(v.id)}
                     className={cn(
                       'px-4 py-2.5 text-xs uppercase tracking-wider rounded-lg transition-all border font-medium flex items-center gap-2 focus:outline-none',

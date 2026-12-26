@@ -13,6 +13,12 @@ import {
 import { formatPrice } from '@/lib/utils';
 import { uploadAdminProductImage } from '@/lib/utils/image-upload';
 import {
+  PREDEFINED_COLOR_PALETTE,
+  COMMON_SIZE_PRESETS,
+  normalizeHexCode,
+  splitProductVariants,
+} from '@/lib/variants/presets';
+import {
   Plus,
   Search,
   X,
@@ -28,6 +34,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Package,
+  Palette,
+  Ruler,
+  Check,
 } from 'lucide-react';
 
 interface ProductsClientProps {
@@ -39,6 +48,15 @@ interface DraftMediaItem {
   url: string;
   source: 'gallery' | 'url';
   hasError?: boolean;
+}
+
+interface DraftColorVariant {
+  name: string;
+  hexCode: string;
+}
+
+interface DraftSizeVariant {
+  label: string;
 }
 
 const PRESET_GST_RATES = [0, 5, 12, 18, 28];
@@ -100,6 +118,19 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
   } | null>(null);
   const [storageReady, setStorageReady] = useState<boolean | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Colour & Size Variant State (independent toggles)
+  const [colorVariantsEnabled, setColorVariantsEnabled] = useState(false);
+  const [colorInputMode, setColorInputMode] = useState<'manual' | 'palette'>('manual');
+  const [colorVariants, setColorVariants] = useState<DraftColorVariant[]>([]);
+  const [colorNameDraft, setColorNameDraft] = useState('');
+  const [colorHexDraft, setColorHexDraft] = useState('#F4B8C8');
+  const [editingColorIdx, setEditingColorIdx] = useState<number | null>(null);
+
+  const [sizeVariantsEnabled, setSizeVariantsEnabled] = useState(false);
+  const [sizeVariants, setSizeVariants] = useState<DraftSizeVariant[]>([]);
+  const [sizeLabelDraft, setSizeLabelDraft] = useState('');
+  const [editingSizeIdx, setEditingSizeIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isModalOpen) return;
@@ -179,6 +210,16 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     setFormError(null);
     setUploadNotice(null);
     setPhotoInputMode('gallery');
+    setColorVariantsEnabled(false);
+    setColorInputMode('manual');
+    setColorVariants([]);
+    setColorNameDraft('');
+    setColorHexDraft('#F4B8C8');
+    setEditingColorIdx(null);
+    setSizeVariantsEnabled(false);
+    setSizeVariants([]);
+    setSizeLabelDraft('');
+    setEditingSizeIdx(null);
     setIsModalOpen(true);
   };
 
@@ -212,6 +253,24 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     setFormError(null);
     setUploadNotice(null);
     setPhotoInputMode('gallery');
+
+    const { colors, sizes } = splitProductVariants(product.variants);
+    setColorVariantsEnabled(colors.length > 0);
+    setColorVariants(
+      colors.map((c) => ({
+        name: c.variantValue,
+        hexCode: normalizeHexCode(c.hexCode),
+      }))
+    );
+    setColorNameDraft('');
+    setColorHexDraft('#F4B8C8');
+    setEditingColorIdx(null);
+
+    setSizeVariantsEnabled(sizes.length > 0);
+    setSizeVariants(sizes.map((s) => ({ label: s.variantValue })));
+    setSizeLabelDraft('');
+    setEditingSizeIdx(null);
+
     setIsModalOpen(true);
   };
 
@@ -321,6 +380,80 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     setMediaItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  // Colour variant CRUD helpers
+  const handleSaveColorVariant = () => {
+    const cleanName = colorNameDraft.trim();
+    const cleanHex = normalizeHexCode(colorHexDraft);
+    if (!cleanName) {
+      setFormError('Please enter a colour name.');
+      return;
+    }
+    setFormError(null);
+
+    if (editingColorIdx !== null) {
+      setColorVariants((prev) =>
+        prev.map((c, idx) => (idx === editingColorIdx ? { name: cleanName, hexCode: cleanHex } : c))
+      );
+      setEditingColorIdx(null);
+    } else {
+      setColorVariants((prev) => {
+        if (prev.some((c) => c.name.toLowerCase() === cleanName.toLowerCase())) {
+          return prev;
+        }
+        return [...prev, { name: cleanName, hexCode: cleanHex }];
+      });
+    }
+    setColorNameDraft('');
+    setColorHexDraft('#F4B8C8');
+  };
+
+  const handleTogglePaletteColor = (preset: { name: string; hex: string }) => {
+    setFormError(null);
+    setColorVariants((prev) => {
+      const exists = prev.some((c) => c.name.toLowerCase() === preset.name.toLowerCase());
+      if (exists) {
+        return prev.filter((c) => c.name.toLowerCase() !== preset.name.toLowerCase());
+      }
+      return [...prev, { name: preset.name, hexCode: preset.hex }];
+    });
+  };
+
+  // Size variant CRUD helpers
+  const handleSaveSizeVariant = () => {
+    const cleanLabel = sizeLabelDraft.trim();
+    if (!cleanLabel) {
+      setFormError('Please enter a size label (e.g. XS, S, M, L).');
+      return;
+    }
+    setFormError(null);
+
+    if (editingSizeIdx !== null) {
+      setSizeVariants((prev) =>
+        prev.map((s, idx) => (idx === editingSizeIdx ? { label: cleanLabel } : s))
+      );
+      setEditingSizeIdx(null);
+    } else {
+      setSizeVariants((prev) => {
+        if (prev.some((s) => s.label.toLowerCase() === cleanLabel.toLowerCase())) {
+          return prev;
+        }
+        return [...prev, { label: cleanLabel }];
+      });
+    }
+    setSizeLabelDraft('');
+  };
+
+  const handleTogglePresetSize = (label: string) => {
+    setFormError(null);
+    setSizeVariants((prev) => {
+      const exists = prev.some((s) => s.label.toLowerCase() === label.toLowerCase());
+      if (exists) {
+        return prev.filter((s) => s.label.toLowerCase() !== label.toLowerCase());
+      }
+      return [...prev, { label }];
+    });
+  };
+
   const handleSubmitProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -367,6 +500,14 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
       setFormError('GST rate must be between 0% and 28%.');
       return;
     }
+    if (colorVariantsEnabled && colorVariants.length === 0) {
+      setFormError('Add at least one colour variant or turn off "Enable Colour Variants".');
+      return;
+    }
+    if (sizeVariantsEnabled && sizeVariants.length === 0) {
+      setFormError('Add at least one size variant or turn off "Enable Size Variants".');
+      return;
+    }
 
     const orderedUrls = resolvedMedia.map((m) => m.url);
 
@@ -388,6 +529,10 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
           isBestseller: formData.isBestseller,
           isNewArrival: formData.isNewArrival,
           isActive: editingProduct.isActive,
+          colorVariantsEnabled,
+          colorVariants,
+          sizeVariantsEnabled,
+          sizeVariants,
         });
 
         if (!res.success || !res.product) {
@@ -417,6 +562,10 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
           isFeatured: formData.isFeatured,
           isBestseller: formData.isBestseller,
           isNewArrival: formData.isNewArrival,
+          colorVariantsEnabled,
+          colorVariants,
+          sizeVariantsEnabled,
+          sizeVariants,
         });
 
         if (!res.success || !res.product) {
@@ -559,9 +708,22 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                             </span>
                           )}
                         </div>
-                        <span className="font-semibold text-aesthique-espresso block line-clamp-1 max-w-[200px]">
-                          {p.name}
-                        </span>
+                        <div>
+                          <span className="font-semibold text-aesthique-espresso block line-clamp-1 max-w-[200px]">
+                            {p.name}
+                          </span>
+                          {(() => {
+                            const { colors, sizes } = splitProductVariants(p.variants);
+                            if (colors.length === 0 && sizes.length === 0) return null;
+                            return (
+                              <span className="text-[10px] text-aesthique-copper block mt-0.5">
+                                {colors.length > 0 ? `${colors.length} Colour${colors.length > 1 ? 's' : ''}` : ''}
+                                {colors.length > 0 && sizes.length > 0 ? ' • ' : ''}
+                                {sizes.length > 0 ? `${sizes.length} Size${sizes.length > 1 ? 's' : ''}` : ''}
+                              </span>
+                            );
+                          })()}
+                        </div>
                       </div>
                     </td>
                     <td className="py-4 px-4 font-mono font-medium text-aesthique-espresso/80">
@@ -831,6 +993,311 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                 </label>
               </div>
 
+              {/* Independent Colour & Size Variants Management */}
+              <div className="space-y-4 border border-aesthique-beige bg-aesthique-ivory/40 p-4 rounded-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
+                      Product Variants (Colours &amp; Sizes)
+                    </span>
+                    <p className="text-[11px] text-aesthique-espresso/60 mt-0.5">
+                      Optional — toggle Colours and Sizes independently for this product.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Toggle 1: Colour Variants */}
+                <div className="bg-white border border-aesthique-beige p-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span className="flex items-center gap-2 font-semibold text-aesthique-espresso text-xs">
+                      <Palette className="w-4 h-4 text-aesthique-copper" />
+                      <span>Enable Colour Variants</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={colorVariantsEnabled}
+                      onChange={(e) => setColorVariantsEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-aesthique-espresso cursor-pointer"
+                    />
+                  </label>
+
+                  {colorVariantsEnabled && (
+                    <div className="space-y-3 pt-2 border-t border-aesthique-beige/60">
+                      <div className="grid grid-cols-2 gap-2 bg-aesthique-ivory/60 p-1 border border-aesthique-beige">
+                        <button
+                          type="button"
+                          onClick={() => setColorInputMode('manual')}
+                          className={`py-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+                            colorInputMode === 'manual'
+                              ? 'bg-aesthique-espresso text-white'
+                              : 'text-aesthique-espresso/70 hover:text-aesthique-espresso'
+                          }`}
+                        >
+                          Manual Picker / HEX
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setColorInputMode('palette')}
+                          className={`py-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+                            colorInputMode === 'palette'
+                              ? 'bg-aesthique-espresso text-white'
+                              : 'text-aesthique-espresso/70 hover:text-aesthique-espresso'
+                          }`}
+                        >
+                          Automatic Palette
+                        </button>
+                      </div>
+
+                      {colorInputMode === 'manual' ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            placeholder="Colour name (e.g. Blush Pink)"
+                            value={colorNameDraft}
+                            onChange={(e) => setColorNameDraft(e.target.value)}
+                            className="sm:col-span-5 bg-aesthique-ivory/50 border border-aesthique-beige px-2.5 py-2 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                          />
+                          <div className="sm:col-span-4 flex items-center gap-2 border border-aesthique-beige px-2 py-1 bg-aesthique-ivory/50">
+                            <input
+                              type="color"
+                              value={normalizeHexCode(colorHexDraft)}
+                              onChange={(e) => setColorHexDraft(e.target.value.toUpperCase())}
+                              aria-label="Select colour picker"
+                              className="w-7 h-7 p-0 border-0 bg-transparent cursor-pointer"
+                            />
+                            <input
+                              type="text"
+                              value={colorHexDraft}
+                              onChange={(e) => setColorHexDraft(e.target.value.toUpperCase())}
+                              placeholder="#F4B8C8"
+                              maxLength={7}
+                              aria-label="Colour HEX code"
+                              className="w-full bg-transparent text-xs font-mono text-aesthique-espresso focus:outline-none uppercase"
+                            />
+                          </div>
+                          <div className="sm:col-span-3 flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleSaveColorVariant}
+                              className="flex-1 bg-aesthique-espresso text-white px-3 py-2 text-[11px] uppercase tracking-wider font-semibold hover:bg-black"
+                            >
+                              {editingColorIdx !== null ? 'Update' : 'Add'}
+                            </button>
+                            {editingColorIdx !== null && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingColorIdx(null);
+                                  setColorNameDraft('');
+                                  setColorHexDraft('#F4B8C8');
+                                }}
+                                className="px-2 py-2 border border-aesthique-beige text-xs"
+                                title="Cancel edit"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {PREDEFINED_COLOR_PALETTE.map((preset) => {
+                            const selected = colorVariants.some(
+                              (c) => c.name.toLowerCase() === preset.name.toLowerCase()
+                            );
+                            return (
+                              <button
+                                key={preset.name}
+                                type="button"
+                                onClick={() => handleTogglePaletteColor(preset)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-medium transition-colors ${
+                                  selected
+                                    ? 'bg-aesthique-espresso text-white border-aesthique-espresso'
+                                    : 'bg-aesthique-ivory/60 text-aesthique-espresso border-aesthique-beige hover:border-aesthique-gold'
+                                }`}
+                              >
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full border border-black/20 flex-shrink-0"
+                                  style={{ backgroundColor: preset.hex }}
+                                />
+                                <span>{preset.name}</span>
+                                {selected && <Check className="w-3 h-3" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {colorVariants.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          <span className="text-[10px] uppercase tracking-wider text-aesthique-espresso/60 font-semibold block">
+                            Configured Colours ({colorVariants.length})
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {colorVariants.map((c, idx) => (
+                              <div
+                                key={`${c.name}-${idx}`}
+                                className="inline-flex items-center gap-2 bg-aesthique-ivory/60 border border-aesthique-beige px-2.5 py-1.5 text-[11px]"
+                              >
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full border border-black/20 flex-shrink-0"
+                                  style={{ backgroundColor: c.hexCode }}
+                                />
+                                <span className="font-semibold text-aesthique-espresso">{c.name}</span>
+                                <span className="font-mono text-[10px] text-aesthique-espresso/60">{c.hexCode}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setColorInputMode('manual');
+                                    setEditingColorIdx(idx);
+                                    setColorNameDraft(c.name);
+                                    setColorHexDraft(c.hexCode);
+                                  }}
+                                  className="text-aesthique-copper hover:text-aesthique-espresso"
+                                  title="Edit colour"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setColorVariants((prev) => prev.filter((_, i) => i !== idx));
+                                    if (editingColorIdx === idx) {
+                                      setEditingColorIdx(null);
+                                      setColorNameDraft('');
+                                    }
+                                  }}
+                                  className="text-rose-700 hover:text-rose-900"
+                                  title="Remove colour"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Toggle 2: Size Variants */}
+                <div className="bg-white border border-aesthique-beige p-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span className="flex items-center gap-2 font-semibold text-aesthique-espresso text-xs">
+                      <Ruler className="w-4 h-4 text-aesthique-copper" />
+                      <span>Enable Size Variants</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={sizeVariantsEnabled}
+                      onChange={(e) => setSizeVariantsEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-aesthique-espresso cursor-pointer"
+                    />
+                  </label>
+
+                  {sizeVariantsEnabled && (
+                    <div className="space-y-3 pt-2 border-t border-aesthique-beige/60">
+                      <div className="flex flex-wrap gap-1.5">
+                        {COMMON_SIZE_PRESETS.map((sz) => {
+                          const selected = sizeVariants.some(
+                            (s) => s.label.toLowerCase() === sz.toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={sz}
+                              type="button"
+                              onClick={() => handleTogglePresetSize(sz)}
+                              className={`px-2.5 py-1 text-[11px] font-mono font-bold border transition-colors ${
+                                selected
+                                  ? 'bg-aesthique-espresso text-white border-aesthique-espresso'
+                                  : 'bg-aesthique-ivory/60 text-aesthique-espresso border-aesthique-beige hover:border-aesthique-gold'
+                              }`}
+                            >
+                              {sz}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Add custom size (e.g. XS, M, Free Size, 500 ml)"
+                          value={sizeLabelDraft}
+                          onChange={(e) => setSizeLabelDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveSizeVariant();
+                            }
+                          }}
+                          className="flex-1 bg-aesthique-ivory/50 border border-aesthique-beige px-2.5 py-2 text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveSizeVariant}
+                          className="bg-aesthique-espresso text-white px-3.5 py-2 text-[11px] uppercase tracking-wider font-semibold hover:bg-black"
+                        >
+                          {editingSizeIdx !== null ? 'Update' : 'Add Size'}
+                        </button>
+                        {editingSizeIdx !== null && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSizeIdx(null);
+                              setSizeLabelDraft('');
+                            }}
+                            className="px-2.5 py-2 border border-aesthique-beige text-xs"
+                            title="Cancel edit"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {sizeVariants.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {sizeVariants.map((s, idx) => (
+                            <div
+                              key={`${s.label}-${idx}`}
+                              className="inline-flex items-center gap-2 bg-aesthique-ivory/60 border border-aesthique-beige px-2.5 py-1 text-[11px]"
+                            >
+                              <span className="font-mono font-bold text-aesthique-espresso">{s.label}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingSizeIdx(idx);
+                                  setSizeLabelDraft(s.label);
+                                }}
+                                className="text-aesthique-copper hover:text-aesthique-espresso"
+                                title="Edit size"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSizeVariants((prev) => prev.filter((_, i) => i !== idx));
+                                  if (editingSizeIdx === idx) {
+                                    setEditingSizeIdx(null);
+                                    setSizeLabelDraft('');
+                                  }
+                                }}
+                                className="text-rose-700 hover:text-rose-900"
+                                title="Remove size"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {/* Dual Product Media Section: Option A (Gallery Upload) + Option B (Image URL) */}
               <div className="space-y-3 border border-aesthique-beige bg-aesthique-ivory/40 p-4 rounded-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -969,7 +1436,7 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                   <div className="p-2.5 bg-rose-50 border border-rose-200 text-[11px] text-rose-900 flex items-start gap-2">
                     <AlertCircle className="w-3.5 h-3.5 text-rose-700 flex-shrink-0 mt-0.5" />
                     <span>
-                      <strong>Cloud Storage not configured:</strong> <code>SUPABASE_SERVICE_ROLE_KEY</code> is missing from server environment variables (.env.local / Vercel). Configure it to enable permanent gallery file uploads, or paste hosted image links via <strong>Image URL</strong>.
+                      <strong>Cloud Storage not configured:</strong> <code>SUPABASE_SERVICE_ROLE_KEY</code> is missing from server environment variables (.env.local / Hostinger). Configure it to enable permanent gallery file uploads, or paste hosted image links via <strong>Image URL</strong>.
                     </span>
                   </div>
                 )}

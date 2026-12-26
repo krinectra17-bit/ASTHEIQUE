@@ -6,7 +6,12 @@ import { createClient } from '@supabase/supabase-js';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { localOrdersStore } from '@/lib/checkout/service';
 import { adjustStock } from '@/lib/inventory/service';
-import { Product, Order, Coupon, ProductReview } from '@/types';
+import { Product, ProductVariant, Order, Coupon, ProductReview } from '@/types';
+import {
+  encodeColorVariantName,
+  extractVariantColorHex,
+  normalizeHexCode,
+} from '@/lib/variants/presets';
 import {
   SHIPPING_FREE_THRESHOLD,
   STANDARD_SHIPPING_FEE,
@@ -447,6 +452,140 @@ export async function getAdminKpis(): Promise<AdminKpiData> {
 // 3. PRODUCTS MANAGEMENT (WITH PER-PRODUCT GST, EDIT & SAFE DELETE)
 // ====================================================================
 
+function mapDbProductVariants(rows: any[] | undefined | null): ProductVariant[] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter((v: any) => v.is_active !== false)
+    .map((v: any) => ({
+      id: v.id,
+      productId: v.product_id,
+      sku: v.sku,
+      name: v.name,
+      variantType: v.variant_type || 'Style',
+      variantValue: v.variant_value,
+      hexCode: v.variant_type === 'Color' ? extractVariantColorHex(v) : null,
+      priceAdjustment: Number(v.price_adjustment || 0),
+      imageUrl: v.image_url,
+      isActive: Boolean(v.is_active),
+      stockQuantity: 0,
+    }));
+}
+
+async function syncProductColorAndSizeVariants(
+  admin: any,
+  productId: string,
+  cleanSku: string,
+  options: {
+    colorVariantsEnabled?: boolean;
+    colorVariants?: Array<{ name: string; hexCode: string }>;
+    sizeVariantsEnabled?: boolean;
+    sizeVariants?: Array<{ label: string }>;
+  }
+): Promise<ProductVariant[]> {
+  if (
+    options.colorVariantsEnabled === undefined &&
+    options.sizeVariantsEnabled === undefined
+  ) {
+    const { data } = await admin
+      .from('product_variants')
+      .select('*')
+      .eq('product_id', productId)
+      .order('created_at', { ascending: true });
+    return mapDbProductVariants(data);
+  }
+
+  // Delete & replace Color rows cleanly if Colour toggle input was supplied
+  if (options.colorVariantsEnabled !== undefined) {
+    await admin
+      .from('product_variants')
+      .delete()
+      .eq('product_id', productId)
+      .eq('variant_type', 'Color');
+
+    if (options.colorVariantsEnabled && Array.isArray(options.colorVariants)) {
+      const seenColors = new Set<string>();
+      const validColors = options.colorVariants
+        .map((c) => ({
+          name: c.name.trim(),
+          hexCode: normalizeHexCode(c.hexCode),
+        }))
+        .filter((c) => {
+          if (!c.name) return false;
+          const key = c.name.toLowerCase();
+          if (seenColors.has(key)) return false;
+          seenColors.add(key);
+          return true;
+        });
+
+      if (validColors.length > 0) {
+        const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+        const rowsWithHex = validColors.map((c, idx) => ({
+          product_id: productId,
+          sku: `${cleanSku}-CLR-${idx + 1}-${suffix}`,
+          name: encodeColorVariantName(c.name, c.hexCode),
+          variant_type: 'Color',
+          variant_value: c.name,
+          hex_code: c.hexCode,
+          price_adjustment: 0,
+          is_active: true,
+        }));
+
+        const { error: insertErr } = await admin.from('product_variants').insert(rowsWithHex);
+        if (insertErr && insertErr.message?.includes('hex_code')) {
+          await admin.from('product_variants').insert(
+            rowsWithHex.map(({ hex_code: _unused, ...rest }) => rest)
+          );
+        }
+      }
+    }
+  }
+
+  // Delete & replace Size rows cleanly if Size toggle input was supplied
+  if (options.sizeVariantsEnabled !== undefined) {
+    await admin
+      .from('product_variants')
+      .delete()
+      .eq('product_id', productId)
+      .eq('variant_type', 'Size');
+
+    if (options.sizeVariantsEnabled && Array.isArray(options.sizeVariants)) {
+      const seenSizes = new Set<string>();
+      const validSizes = options.sizeVariants
+        .map((s) => s.label.trim())
+        .filter((lbl) => {
+          if (!lbl) return false;
+          const key = lbl.toLowerCase();
+          if (seenSizes.has(key)) return false;
+          seenSizes.add(key);
+          return true;
+        });
+
+      if (validSizes.length > 0) {
+        const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+        const sizeRows = validSizes.map((lbl, idx) => ({
+          product_id: productId,
+          sku: `${cleanSku}-SZ-${idx + 1}-${suffix}`,
+          name: `Size: ${lbl}`,
+          variant_type: 'Size',
+          variant_value: lbl,
+          price_adjustment: 0,
+          is_active: true,
+        }));
+
+        await admin.from('product_variants').insert(sizeRows);
+      }
+    }
+  }
+
+  const { data: latestVariants } = await admin
+    .from('product_variants')
+    .select('*')
+    .eq('product_id', productId)
+    .order('created_at', { ascending: true });
+
+  return mapDbProductVariants(latestVariants);
+}
+
 export async function getAdminProducts(): Promise<Product[]> {
   await requireAdminAuth();
   const client = getAdminClient() || getPublicClient();
@@ -454,7 +593,7 @@ export async function getAdminProducts(): Promise<Product[]> {
   try {
     const { data, error } = await client
       .from('products')
-      .select('*, categories(id, name, slug), product_images(*), inventory(*)')
+      .select('*, categories(id, name, slug), product_images(*), product_variants(*), inventory(*)')
       .order('created_at', { ascending: false });
 
     if (!error && Array.isArray(data)) {
@@ -496,6 +635,7 @@ export async function getAdminProducts(): Promise<Product[]> {
           lowStockThreshold: baseInv ? Number(baseInv.low_stock_threshold ?? 5) : 5,
           primaryImage: primaryImg,
           galleryImages: gallery.length > 0 ? gallery : [primaryImg],
+          variants: mapDbProductVariants(p.product_variants),
           createdAt: p.created_at,
           updatedAt: p.updated_at,
         };
@@ -521,6 +661,10 @@ export async function createAdminProduct(data: {
   isFeatured?: boolean;
   isBestseller?: boolean;
   isNewArrival?: boolean;
+  colorVariantsEnabled?: boolean;
+  colorVariants?: Array<{ name: string; hexCode: string }>;
+  sizeVariantsEnabled?: boolean;
+  sizeVariants?: Array<{ label: string }>;
 }): Promise<{
   success: boolean;
   product?: Product;
@@ -652,6 +796,13 @@ export async function createAdminProduct(data: {
       low_stock_threshold: 5,
     });
 
+    const syncedVariants = await syncProductColorAndSizeVariants(admin, newProd.id, cleanSku, {
+      colorVariantsEnabled: data.colorVariantsEnabled,
+      colorVariants: data.colorVariants,
+      sizeVariantsEnabled: data.sizeVariantsEnabled,
+      sizeVariants: data.sizeVariants,
+    });
+
     const createdProduct: Product = {
       id: newProd.id,
       categoryId: newProd.category_id,
@@ -677,6 +828,7 @@ export async function createAdminProduct(data: {
       lowStockThreshold: 5,
       primaryImage: orderedImages[0],
       galleryImages: orderedImages,
+      variants: syncedVariants,
       createdAt: newProd.created_at || new Date().toISOString(),
       updatedAt: newProd.updated_at || new Date().toISOString(),
     };
@@ -710,6 +862,10 @@ export async function updateAdminProduct(
     isBestseller?: boolean;
     isNewArrival?: boolean;
     isActive?: boolean;
+    colorVariantsEnabled?: boolean;
+    colorVariants?: Array<{ name: string; hexCode: string }>;
+    sizeVariantsEnabled?: boolean;
+    sizeVariants?: Array<{ label: string }>;
   }
 ): Promise<{ success: boolean; product?: Product; error?: string }> {
   await requireAdminAuth();
@@ -858,6 +1014,13 @@ export async function updateAdminProduct(
       });
     }
 
+    const syncedVariants = await syncProductColorAndSizeVariants(admin, productId, cleanSku, {
+      colorVariantsEnabled: data.colorVariantsEnabled,
+      colorVariants: data.colorVariants,
+      sizeVariantsEnabled: data.sizeVariantsEnabled,
+      sizeVariants: data.sizeVariants,
+    });
+
     const updated = updateRes.data;
     const mapped: Product = {
       id: updated.id,
@@ -884,6 +1047,7 @@ export async function updateAdminProduct(
       lowStockThreshold: 5,
       primaryImage: orderedImages[0],
       galleryImages: orderedImages,
+      variants: syncedVariants,
       createdAt: updated.created_at,
       updatedAt: updated.updated_at,
     };

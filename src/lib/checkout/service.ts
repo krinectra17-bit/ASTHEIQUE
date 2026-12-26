@@ -3,6 +3,7 @@ import { calculateCartPricing, calculateItemInclusiveTax, DEFAULT_GST_RATE } fro
 import { getStorePublicSettings } from '@/lib/data/catalog-service';
 import { validateCoupon, recordCouponRedemption } from '@/lib/coupons/service';
 import { reserveStock, commitStock, releaseStock } from '@/lib/inventory/service';
+import { formatSelectedVariantLabel } from '@/lib/variants/presets';
 import { PRODUCTS } from '@/lib/data/mock-catalog';
 import { Order, OrderItem, UserAddress, CartItem } from '@/types';
 
@@ -10,6 +11,9 @@ export interface CreateOrderRequest {
   items: {
     productId: string;
     variantId?: string | null;
+    variantName?: string | null;
+    selectedColor?: { name: string; hex?: string | null } | null;
+    selectedSize?: string | null;
     quantity: number;
   }[];
   shippingAddress: UserAddress;
@@ -118,12 +122,79 @@ export async function createOrder(
               ? parsedSpecGst
               : DEFAULT_GST_RATE;
 
+      const activeVariants = (
+        productData.product_variants ||
+        productData.variants ||
+        []
+      ).filter((v: any) => (v.is_active ?? v.isActive) !== false);
+
+      const availableColors = activeVariants.filter(
+        (v: any) => (v.variant_type ?? v.variantType) === 'Color'
+      );
+      const availableSizes = activeVariants.filter(
+        (v: any) => (v.variant_type ?? v.variantType) === 'Size'
+      );
+
+      let verifiedColorName: string | null = null;
+      let verifiedSizeLabel: string | null = null;
+
+      if (availableColors.length > 0) {
+        const reqColor = item.selectedColor?.name?.trim();
+        const matchedColor = reqColor
+          ? availableColors.find(
+              (c: any) =>
+                String(c.variant_value ?? c.variantValue).trim().toLowerCase() ===
+                reqColor.toLowerCase()
+            )
+          : null;
+        if (!matchedColor) {
+          return {
+            success: false,
+            error: `Please select a valid colour option for "${productData.name}".`,
+          };
+        }
+        verifiedColorName = matchedColor.variant_value ?? matchedColor.variantValue;
+      } else if (item.selectedColor?.name?.trim()) {
+        verifiedColorName = item.selectedColor.name.trim();
+      }
+
+      if (availableSizes.length > 0) {
+        const reqSize = item.selectedSize?.trim();
+        const matchedSize = reqSize
+          ? availableSizes.find(
+              (s: any) =>
+                String(s.variant_value ?? s.variantValue).trim().toLowerCase() ===
+                reqSize.toLowerCase()
+            )
+          : null;
+        if (!matchedSize) {
+          return {
+            success: false,
+            error: `Please select a valid size option for "${productData.name}".`,
+          };
+        }
+        verifiedSizeLabel = matchedSize.variant_value ?? matchedSize.variantValue;
+      } else if (item.selectedSize?.trim()) {
+        verifiedSizeLabel = item.selectedSize.trim();
+      }
+
+      const resolvedVariantLabel = formatSelectedVariantLabel({
+        colorName: verifiedColorName,
+        sizeLabel: verifiedSizeLabel,
+        fallbackVariantName:
+          variantData?.name || variantData?.variantValue || item.variantName || null,
+      });
+
       resolvedCartItems.push({
         id: `cart_item_${item.productId}_${item.variantId || 'base'}`,
         productId: item.productId,
         variantId: item.variantId,
         productName: productData.name,
-        variantName: variantData?.name || variantData?.variantValue || null,
+        variantName: resolvedVariantLabel,
+        selectedColor: verifiedColorName
+          ? { name: verifiedColorName, hex: item.selectedColor?.hex || null }
+          : null,
+        selectedSize: verifiedSizeLabel,
         sku: variantData?.sku || productData.sku,
         unitPrice,
         gstRate: itemGstRate,

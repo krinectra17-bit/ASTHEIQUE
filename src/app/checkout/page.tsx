@@ -91,6 +91,9 @@ export default function CheckoutPage() {
           items: cart.map((item) => ({
             productId: item.productId,
             variantId: item.variantId || null,
+            variantName: item.variantName || null,
+            selectedColor: item.selectedColor || null,
+            selectedSize: item.selectedSize || null,
             quantity: item.quantity,
           })),
           shippingAddress: {
@@ -604,6 +607,17 @@ export default function CheckoutPage() {
                     <p className="font-editorial font-semibold text-[#30251F] truncate">
                       {item.productName}
                     </p>
+                    {item.variantName && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#30251F]/80 font-medium mt-0.5">
+                        {item.selectedColor?.hex && (
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-[#30251F]/25 flex-shrink-0"
+                            style={{ backgroundColor: item.selectedColor.hex }}
+                          />
+                        )}
+                        <span className="truncate">{item.variantName}</span>
+                      </div>
+                    )}
                     <p className="text-[11px] text-[#B97852]">
                       Qty: {item.quantity} × {formatPrice(item.unitPrice)} • GST {item.gstRate ?? 18}%
                     </p>

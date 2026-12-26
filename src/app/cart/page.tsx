@@ -153,8 +153,14 @@ export default function CartPage() {
                         {item.productName}
                       </h3>
                       {item.variantName && (
-                        <p className="text-xs text-[#B97852] mt-0.5">
-                          {item.variantName}
+                        <p className="flex items-center gap-1.5 text-xs text-[#B97852] mt-0.5 font-medium">
+                          {item.selectedColor?.hex && (
+                            <span
+                              className="w-3 h-3 rounded-full border border-[#30251F]/25 flex-shrink-0"
+                              style={{ backgroundColor: item.selectedColor.hex }}
+                            />
+                          )}
+                          <span>{item.variantName}</span>
                         </p>
                       )}
                       <p className="text-xs text-[#30251F]/60 mt-0.5">

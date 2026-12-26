@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/client';
 import { CATEGORIES, PRODUCTS, HOMEPAGE_BANNERS } from './mock-catalog';
 import { Category, Product, ProductVariant, HomepageBanner } from '@/types';
+import { extractVariantColorHex } from '@/lib/variants/presets';
 import { SHIPPING_FREE_THRESHOLD, STANDARD_SHIPPING_FEE, DEFAULT_GST_RATE } from '@/lib/pricing/engine';
 
 export interface PublicStoreSettings {
@@ -279,25 +280,28 @@ export async function getPaginatedProducts(
         ? Math.max(0, baseInventory.stock_quantity - baseInventory.reserved_quantity)
         : 25;
 
-      const variants: ProductVariant[] = (p.product_variants || []).map((v: any) => {
-        const vInv = p.inventory?.find((inv: any) => inv.variant_id === v.id);
-        const vStock = vInv
-          ? Math.max(0, vInv.stock_quantity - vInv.reserved_quantity)
-          : 15;
+      const variants: ProductVariant[] = (p.product_variants || [])
+        .filter((v: any) => v.is_active !== false)
+        .map((v: any) => {
+          const vInv = p.inventory?.find((inv: any) => inv.variant_id === v.id);
+          const vStock = vInv
+            ? Math.max(0, vInv.stock_quantity - vInv.reserved_quantity)
+            : availableStock;
 
-        return {
-          id: v.id,
-          productId: v.product_id,
-          sku: v.sku,
-          name: v.name,
-          variantType: v.variant_type || 'Style',
-          variantValue: v.variant_value,
-          priceAdjustment: Number(v.price_adjustment || 0),
-          imageUrl: v.image_url,
-          isActive: v.is_active,
-          stockQuantity: vStock,
-        };
-      });
+          return {
+            id: v.id,
+            productId: v.product_id,
+            sku: v.sku,
+            name: v.name,
+            variantType: v.variant_type || 'Style',
+            variantValue: v.variant_value,
+            hexCode: v.variant_type === 'Color' ? extractVariantColorHex(v) : null,
+            priceAdjustment: Number(v.price_adjustment || 0),
+            imageUrl: v.image_url,
+            isActive: v.is_active,
+            stockQuantity: vStock,
+          };
+        });
 
       const gstFromSpecs = Array.isArray(p.specifications)
         ? p.specifications.find((s: any) => s?.label === 'GST Rate')?.value
@@ -397,23 +401,26 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       ? Math.max(0, baseInventory.stock_quantity - baseInventory.reserved_quantity)
       : 25;
 
-    const variants: ProductVariant[] = (data.product_variants || []).map((v: any) => {
-      const vInv = data.inventory?.find((inv: any) => inv.variant_id === v.id);
-      return {
-        id: v.id,
-        productId: v.product_id,
-        sku: v.sku,
-        name: v.name,
-        variantType: v.variant_type || 'Style',
-        variantValue: v.variant_value,
-        priceAdjustment: Number(v.price_adjustment || 0),
-        imageUrl: v.image_url,
-        isActive: v.is_active,
-        stockQuantity: vInv
-          ? Math.max(0, vInv.stock_quantity - vInv.reserved_quantity)
-          : 15,
-      };
-    });
+    const variants: ProductVariant[] = (data.product_variants || [])
+      .filter((v: any) => v.is_active !== false)
+      .map((v: any) => {
+        const vInv = data.inventory?.find((inv: any) => inv.variant_id === v.id);
+        return {
+          id: v.id,
+          productId: v.product_id,
+          sku: v.sku,
+          name: v.name,
+          variantType: v.variant_type || 'Style',
+          variantValue: v.variant_value,
+          hexCode: v.variant_type === 'Color' ? extractVariantColorHex(v) : null,
+          priceAdjustment: Number(v.price_adjustment || 0),
+          imageUrl: v.image_url,
+          isActive: v.is_active,
+          stockQuantity: vInv
+            ? Math.max(0, vInv.stock_quantity - vInv.reserved_quantity)
+            : availableStock,
+        };
+      });
 
     const gstFromSpecs = Array.isArray(data.specifications)
       ? data.specifications.find((s: any) => s?.label === 'GST Rate')?.value
