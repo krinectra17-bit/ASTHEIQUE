@@ -48,6 +48,7 @@ export type Product = {
   fullDescription: string;
   regularPrice: number;
   salePrice?: number | null;
+  gstRate: number;
   weightInGrams: number;
   dimensionsCm: {
     length: number;
@@ -78,10 +79,18 @@ export type PricingBreakdown = {
   subtotal: number;
   discount: number;
   shippingFee: number;
+  freeShippingThreshold: number;
   taxAmount: number;
   total: number;
   isFreeShipping: boolean;
   amountNeededForFreeShipping: number;
+  itemTaxBreakdown?: Array<{
+    productId: string;
+    productName: string;
+    gstRate: number;
+    taxAmount: number;
+    lineTotal: number;
+  }>;
   couponError?: string;
 };
 
@@ -93,6 +102,7 @@ export type CartItem = {
   variantName?: string | null;
   sku: string;
   unitPrice: number;
+  gstRate?: number;
   quantity: number;
   imageUrl: string;
   maxStock: number;
@@ -167,6 +177,8 @@ export type OrderItem = {
   variantName?: string | null;
   sku: string;
   unitPrice: number;
+  gstRate?: number;
+  taxAmount?: number;
   quantity: number;
   totalPrice: number;
   imageUrl: string;

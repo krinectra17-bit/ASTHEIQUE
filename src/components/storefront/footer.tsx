@@ -1,271 +1,173 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { CATEGORIES } from '@/lib/data/mock-catalog';
-import { BrandMark } from '@/components/ui/brand-mark';
-import {
-  ArrowRight,
-  CheckCircle2,
-  ShieldCheck,
-  Truck,
-  RefreshCw,
-  Mail,
-  Instagram,
-  Sparkles,
-  HeartHandshake,
-  Music2,
-} from 'lucide-react';
+import Image from 'next/image';
+import { Phone, Truck, ShieldCheck, Instagram } from 'lucide-react';
+import { useStore } from '@/context/store-context';
 
 export const Footer: React.FC = () => {
-  const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
-
-  const handleSubscribe = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !email.includes('@')) return;
-    setSubscribed(true);
-    setEmail('');
-  };
+  const { categories, storeSettings } = useStore();
+  const displayCategories = categories.filter((c) => c.isActive !== false).slice(0, 6);
+  const supportPhone = storeSettings.supportPhone || '7852030852';
 
   return (
-    <footer className="bg-[#1C1613] text-[#FAF7F2] border-t border-[#C99A68]/20 pt-16 pb-12">
-      {/* Brand Value Prop Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 border-b border-[#FAF7F2]/10">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-center md:text-left">
-          <div className="flex items-center justify-center md:justify-start gap-4">
-            <div className="w-12 h-12 rounded-full bg-[#FAF7F2]/5 border border-[#C99A68]/30 flex items-center justify-center text-[#C99A68] flex-shrink-0">
-              <Truck className="w-5 h-5 stroke-[1.5]" />
-            </div>
-            <div>
-              <h4 className="font-editorial text-sm font-semibold tracking-wide text-[#FAF7F2]">
-                Complimentary Shipping Above ₹1,999
-              </h4>
-              <p className="text-xs text-[#FAF7F2]/60 mt-0.5">
-                Carefully packaged, plastic-conscious delivery across all Indian pin codes.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center md:justify-start gap-4">
-            <div className="w-12 h-12 rounded-full bg-[#FAF7F2]/5 border border-[#C99A68]/30 flex items-center justify-center text-[#C99A68] flex-shrink-0">
-              <ShieldCheck className="w-5 h-5 stroke-[1.5]" />
-            </div>
-            <div>
-              <h4 className="font-editorial text-sm font-semibold tracking-wide text-[#FAF7F2]">
-                Encrypted & Trusted Payments
-              </h4>
-              <p className="text-xs text-[#FAF7F2]/60 mt-0.5">
-                Seamless checkout with UPI (Google Pay, PhonePe, Paytm), Cards & COD.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center md:justify-start gap-4">
-            <div className="w-12 h-12 rounded-full bg-[#FAF7F2]/5 border border-[#C99A68]/30 flex items-center justify-center text-[#C99A68] flex-shrink-0">
-              <HeartHandshake className="w-5 h-5 stroke-[1.5]" />
-            </div>
-            <div>
-              <h4 className="font-editorial text-sm font-semibold tracking-wide text-[#FAF7F2]">
-                The AESTHIQUE Quality Promise
-              </h4>
-              <p className="text-xs text-[#FAF7F2]/60 mt-0.5">
-                Every piece inspected by hand with 7-day transit replacement guarantee.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Footer Links */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-          {/* Col 1: Brand & Logo & Newsletter */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-3.5">
-              <BrandMark tone="light" size="lg" className="flex-shrink-0" />
+    <footer className="bg-[#FAF0F2] text-[#30251F] border-t border-[#F2D5DB]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
+          {/* Brand Column */}
+          <div className="lg:col-span-4 space-y-4">
+            <Link href="/" className="inline-flex items-center gap-2.5">
+              <div className="relative w-9 h-9 rounded-full overflow-hidden bg-white border border-[#F2D5DB]">
+                <Image
+                  src="/brand/aesthique-mark.png"
+                  alt="AESTHIQUE Mark"
+                  fill
+                  className="object-contain p-1 mix-blend-multiply"
+                  sizes="36px"
+                />
+              </div>
               <div>
-                <span className="font-editorial text-xl font-bold tracking-[0.2em] text-[#FAF7F2] block">
-                  AESTHIQUE
+                <span className="font-editorial text-xl font-bold tracking-[0.14em] text-[#30251F] block">
+                  {storeSettings.storeName || 'AESTHIQUE'}
                 </span>
-                <span className="text-[9px] uppercase tracking-[0.25em] text-[#C99A68] font-medium">
-                  Little Things, Better Living.
+                <span className="text-[11px] text-[#9C573A] font-medium block">
+                  {storeSettings.tagline || 'The cutest things, just a click away'}
                 </span>
+              </div>
+            </Link>
+
+            <p className="text-xs text-[#30251F]/75 leading-relaxed max-w-sm">
+              Your cheerful destination for adorable plushies, pastel drinkware, kawaii stationery, trendy bags, and heartfelt gifts across India.
+            </p>
+
+            {/* Clickable Customer Care Phone */}
+            <div className="inline-flex items-center gap-2.5 bg-white border border-[#F2D5DB] rounded-2xl px-4 py-2.5 text-xs shadow-xs">
+              <div className="w-8 h-8 rounded-full bg-[#FFF0F3] flex items-center justify-center text-[#9C573A]">
+                <Phone className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] uppercase tracking-wider text-[#30251F]/60 block">
+                  Customer Care
+                </span>
+                <a
+                  href={`tel:${supportPhone.replace(/\s+/g, '')}`}
+                  className="text-sm font-bold text-[#9C573A] hover:text-[#30251F] transition-colors"
+                >
+                  {supportPhone}
+                </a>
               </div>
             </div>
 
-            <p className="text-xs text-[#FAF7F2]/70 leading-relaxed max-w-sm pt-2">
-              AESTHIQUE curates quiet, tactile lifestyle essentials crafted to elevate everyday routines.
-              From hand-thrown stoneware to pure European linens, we believe the small things define the art of living.
-            </p>
-
-            {/* Social Links */}
-            <div className="pt-2 flex items-center gap-3 text-[#C99A68]">
-              <a
-                href="https://instagram.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-8 h-8 rounded-full border border-[#C99A68]/30 flex items-center justify-center hover:bg-[#C99A68] hover:text-[#1C1613] transition-colors"
-                aria-label="Instagram"
-              >
-                <Instagram className="w-4 h-4" />
-              </a>
-              <a
-                href="https://spotify.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-8 h-8 rounded-full border border-[#C99A68]/30 flex items-center justify-center hover:bg-[#C99A68] hover:text-[#1C1613] transition-colors"
-                aria-label="Curated Living Spotify Playlists"
-              >
-                <Music2 className="w-4 h-4" />
-              </a>
-              <a
-                href="mailto:concierge@aesthique.com"
-                className="w-8 h-8 rounded-full border border-[#C99A68]/30 flex items-center justify-center hover:bg-[#C99A68] hover:text-[#1C1613] transition-colors"
-                aria-label="Email Us"
-              >
-                <Mail className="w-4 h-4" />
-              </a>
-            </div>
-
-            {/* Newsletter Box */}
-            <div className="pt-4">
-              <span className="text-[10px] uppercase tracking-widest text-[#C99A68] font-semibold block mb-2">
-                Join The AESTHIQUE Circle — 10% Off First Order
-              </span>
-              {subscribed ? (
-                <div className="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-800/60 p-3 rounded">
-                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                  <span>Welcome to our inner circle. Use code WELCOME10 at checkout.</span>
-                </div>
-              ) : (
-                <form onSubmit={handleSubscribe} className="flex max-w-sm">
-                  <input
-                    type="email"
-                    required
-                    placeholder="Enter your email address"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="flex-1 min-h-[44px] bg-[#FAF7F2]/10 border border-[#FAF7F2]/20 px-3.5 py-2.5 text-base sm:text-xs text-[#FAF7F2] placeholder:text-[#FAF7F2]/40 rounded-l focus:outline-none focus:border-[#C99A68]"
-                  />
-                  <button
-                    type="submit"
-                    className="bg-[#C99A68] hover:bg-[#B97852] text-[#1C1613] px-4 py-2.5 text-xs uppercase tracking-wider font-semibold transition-colors flex items-center justify-center rounded-r"
-                    aria-label="Subscribe to newsletter"
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </form>
-              )}
-            </div>
+            {storeSettings.instagramUrl && (
+              <div className="pt-1">
+                <a
+                  href={storeSettings.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9C573A] hover:text-[#30251F]"
+                >
+                  <Instagram className="w-4 h-4" />
+                  <span>{storeSettings.instagramHandle || 'Follow on Instagram'}</span>
+                </a>
+              </div>
+            )}
           </div>
 
-          {/* Col 2: Curated Taxonomy */}
-          <div className="space-y-3">
-            <h5 className="font-editorial text-sm font-semibold uppercase tracking-widest text-[#C99A68]">
-              Spaces & Catalog
-            </h5>
-            <ul className="space-y-2 text-xs text-[#FAF7F2]/70">
-              {CATEGORIES.slice(0, 6).map((cat) => (
+          {/* Categories Column (Dynamic) */}
+          <div className="lg:col-span-3 space-y-3">
+            <h4 className="font-editorial text-sm font-bold text-[#30251F]">
+              Shop by Category
+            </h4>
+            <ul className="space-y-2 text-xs text-[#30251F]/75">
+              <li>
+                <Link href="/shop" className="hover:text-[#9C573A] transition-colors">
+                  All Collections
+                </Link>
+              </li>
+              {displayCategories.map((cat) => (
                 <li key={cat.id}>
                   <Link
                     href={`/category/${cat.slug}`}
-                    className="hover:text-[#C99A68] transition-colors"
+                    className="hover:text-[#9C573A] transition-colors"
                   >
                     {cat.name}
                   </Link>
                 </li>
               ))}
+            </ul>
+          </div>
+
+          {/* Customer Support Column */}
+          <div className="lg:col-span-2 space-y-3">
+            <h4 className="font-editorial text-sm font-bold text-[#30251F]">
+              Customer Care
+            </h4>
+            <ul className="space-y-2 text-xs text-[#30251F]/75">
               <li>
-                <Link href="/shop" className="text-[#C99A68] hover:underline font-medium">
-                  View Full Catalog →
+                <Link href="/contact" className="hover:text-[#9C573A] transition-colors">
+                  Contact Support
+                </Link>
+              </li>
+              <li>
+                <Link href="/faq" className="hover:text-[#9C573A] transition-colors">
+                  Help &amp; FAQ
+                </Link>
+              </li>
+              <li>
+                <Link href="/account" className="hover:text-[#9C573A] transition-colors">
+                  Track Your Order
+                </Link>
+              </li>
+              <li>
+                <Link href="/about" className="hover:text-[#9C573A] transition-colors">
+                  Our Brand Story
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Col 3: Customer Care & Concierge */}
-          <div className="space-y-3">
-            <h5 className="font-editorial text-sm font-semibold uppercase tracking-widest text-[#C99A68]">
-              Customer Concierge
-            </h5>
-            <ul className="space-y-2 text-xs text-[#FAF7F2]/70">
+          {/* Policies & Highlights Column */}
+          <div className="lg:col-span-3 space-y-3">
+            <h4 className="font-editorial text-sm font-bold text-[#30251F]">
+              Store Policies
+            </h4>
+            <ul className="space-y-2 text-xs text-[#30251F]/75">
               <li>
-                <Link href="/account/orders" className="hover:text-[#C99A68] transition-colors">
-                  Track Your Shipment
+                <Link href="/policies/shipping" className="hover:text-[#9C573A] transition-colors">
+                  Shipping &amp; Free Delivery Info
                 </Link>
               </li>
               <li>
-                <Link href="/contact" className="hover:text-[#C99A68] transition-colors">
-                  Concierge & Inquiries
-                </Link>
-              </li>
-              <li>
-                <Link href="/faq" className="hover:text-[#C99A68] transition-colors">
-                  Frequently Asked Questions
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/shipping" className="hover:text-[#C99A68] transition-colors">
-                  Shipping & Delivery Estimates
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/returns" className="hover:text-[#C99A68] transition-colors">
-                  Artisanal Care & Returns
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 4: Legal & Studio Details */}
-          <div className="space-y-3">
-            <h5 className="font-editorial text-sm font-semibold uppercase tracking-widest text-[#C99A68]">
-              Studio & Policies
-            </h5>
-            <ul className="space-y-2 text-xs text-[#FAF7F2]/70">
-              <li>
-                <Link href="/about" className="hover:text-[#C99A68] transition-colors">
-                  Our Philosophy & Craft
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/privacy" className="hover:text-[#C99A68] transition-colors">
+                <Link href="/policies/privacy" className="hover:text-[#9C573A] transition-colors">
                   Privacy Policy
                 </Link>
               </li>
               <li>
-                <Link href="/policies/terms" className="hover:text-[#C99A68] transition-colors">
-                  Terms of Service
+                <Link href="/policies/terms" className="hover:text-[#9C573A] transition-colors">
+                  Terms &amp; Conditions
                 </Link>
               </li>
             </ul>
 
-            <div className="pt-3 text-[11px] text-[#FAF7F2]/60 space-y-1">
-              <p className="font-medium text-[#FAF7F2]/80">AESTHIQUE Design Studio</p>
-              <p>Email: concierge@aesthique.com</p>
-              <p>Phone: +91 98710 24500 (Mon-Sat, 10am - 7pm IST)</p>
-              <p>Studio: Vasant Vihar, New Delhi - 110057, India</p>
+            <div className="pt-2 space-y-1.5 text-[11px] text-[#30251F]/70">
+              <div className="flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5 text-[#9C573A]" />
+                <span>Free delivery on orders above ₹{storeSettings.freeShippingThreshold || 999}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#9C573A]" />
+                <span>100% Secure Razorpay &amp; COD Checkout</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Bottom Bar: Copyright & Payment Badges */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 border-t border-[#FAF7F2]/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#FAF7F2]/50">
-        <p>© {new Date().getFullYear()} AESTHIQUE Lifestyle Pvt Ltd. All rights reserved.</p>
-        <div className="flex items-center flex-wrap justify-center gap-3 text-[11px] uppercase tracking-wider text-[#C99A68]/80 font-medium">
-          <span>UPI</span>
-          <span>•</span>
-          <span>RuPay</span>
-          <span>•</span>
-          <span>Visa</span>
-          <span>•</span>
-          <span>Mastercard</span>
-          <span>•</span>
-          <span>Net Banking</span>
-          <span>•</span>
-          <span>Cash on Delivery</span>
+        <div className="mt-10 pt-6 border-t border-[#F0CCD5] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-[#30251F]/65">
+          <p>
+            © {new Date().getFullYear()} {storeSettings.storeName || 'AESTHIQUE'}. All rights reserved.
+          </p>
+          <p>{storeSettings.tagline || 'The cutest things, just a click away'}</p>
         </div>
       </div>
     </footer>

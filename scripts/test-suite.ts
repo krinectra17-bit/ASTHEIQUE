@@ -37,9 +37,10 @@ async function runTestSuite() {
   const mockItemA: CartItem = {
     id: 'ci_01',
     productId: 'a0000001-0000-0000-0000-000000000001',
-    productName: 'Solace Ceramic Vase',
-    sku: 'AES-VASE-01',
-    unitPrice: 1200,
+    productName: 'Pastel Plush Doll',
+    sku: 'AES-PLUSH-01',
+    unitPrice: 700,
+    gstRate: 5,
     quantity: 1,
     imageUrl: '',
     maxStock: 25,
@@ -48,50 +49,59 @@ async function runTestSuite() {
   const mockItemB: CartItem = {
     id: 'ci_02',
     productId: 'a0000001-0000-0000-0000-000000000002',
-    productName: 'Aura Brass Dripper',
-    sku: 'AES-COFFEE-01',
-    unitPrice: 1850,
+    productName: 'Cute Insulated Tumbler',
+    sku: 'AES-TUMBLER-01',
+    unitPrice: 1120,
+    gstRate: 12,
     quantity: 1,
     imageUrl: '',
     maxStock: 15,
   };
 
-  // Test 1.1: Below free shipping threshold
+  // Test 1.1: Below free shipping threshold (₹999)
   const pricingUnderThreshold = calculateCartPricing([mockItemA]);
   assert(
-    pricingUnderThreshold.subtotal === 1200,
+    pricingUnderThreshold.subtotal === 700,
     'Subtotal is calculated correctly for single item'
   );
   assert(
     pricingUnderThreshold.shippingFee === STANDARD_SHIPPING_FEE,
-    'Standard shipping fee (₹150) is applied below threshold (₹1,999)'
+    `Standard shipping fee (₹${STANDARD_SHIPPING_FEE}) is applied at or below ₹${SHIPPING_FREE_THRESHOLD}`
   );
   assert(
     pricingUnderThreshold.isFreeShipping === false,
-    'Free shipping flag is false when subtotal < ₹1,999'
+    `Free shipping flag is false when subtotal <= ₹${SHIPPING_FREE_THRESHOLD}`
   );
   assert(
-    pricingUnderThreshold.amountNeededForFreeShipping === 799,
-    'Accurately calculates remaining amount needed for free shipping'
+    pricingUnderThreshold.amountNeededForFreeShipping === 300,
+    'Accurately calculates remaining amount needed to go above ₹999 (700 + 300 = 1000)'
   );
 
-  // Test 1.2: Above free shipping threshold
+  // Test 1.2: Boundary check at exact ₹999 (must still charge shipping since free delivery is strictly ABOVE ₹999)
+  const pricingAtBoundary = calculateCartPricing([{ ...mockItemA, unitPrice: 999 }]);
+  assert(
+    pricingAtBoundary.isFreeShipping === false && pricingAtBoundary.shippingFee === STANDARD_SHIPPING_FEE,
+    'Exact ₹999 subtotal is NOT free (free delivery is strictly above ₹999)'
+  );
+
+  // Test 1.3: Above free shipping threshold + per-product multi-rate GST (5% + 12%)
   const pricingAboveThreshold = calculateCartPricing([mockItemA, mockItemB]);
   assert(
-    pricingAboveThreshold.subtotal === 3050,
-    'Subtotal correctly aggregates multiple items (1200 + 1850 = 3050)'
+    pricingAboveThreshold.subtotal === 1820,
+    'Subtotal correctly aggregates multiple items (700 + 1120 = 1820)'
   );
   assert(
     pricingAboveThreshold.shippingFee === 0,
-    'Shipping fee is waived (₹0) when subtotal exceeds threshold'
+    'Shipping fee is waived (₹0) when subtotal exceeds ₹999'
   );
   assert(
     pricingAboveThreshold.isFreeShipping === true,
-    'Free shipping flag is true above ₹1,999'
+    'Free shipping flag is true strictly above ₹999'
   );
   assert(
-    pricingAboveThreshold.taxAmount > 0,
-    'GST tax breakdown calculated (18% inclusive retail tax)'
+    Math.abs(pricingAboveThreshold.taxAmount - 153.33) < 0.05 &&
+      pricingAboveThreshold.itemTaxBreakdown?.length === 2,
+    `Per-product inclusive GST calculated accurately across rates (5% + 12% = ₹${pricingAboveThreshold.taxAmount})`
   );
 
   // ------------------------------------------------------------------

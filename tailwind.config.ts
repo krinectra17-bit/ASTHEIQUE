@@ -10,21 +10,25 @@ const config: Config = {
     extend: {
       colors: {
         aesthique: {
-          ivory: '#F8F4ED',
-          ecru: '#FBF9F5',
-          stone: '#EFEAE2',
+          ivory: '#FFF9F7',
+          ecru: '#FDF6F8',
+          blush: '#FFF0F3',
+          rosewash: '#FCE4EC',
+          rose: '#E87A96',
+          peach: '#F7DCD0',
+          stone: '#F5ECE9',
           gold: '#C99A68',
           copper: '#B97852',
           espresso: '#30251F',
           dark: '#1C1613',
-          beige: '#E9DFD2',
+          beige: '#EFE1DB',
           white: '#FFFFFF',
           charcoal: '#221915',
-          cream: '#FAF6F0',
-          sand: '#D4C5B2',
+          cream: '#FFF7F5',
+          sand: '#DFCBC4',
           taupe: '#7D7065',
-          muted: '#8C827A',
-          accent: '#A6623F',
+          muted: '#8C7E78',
+          accent: '#A65E3E',
         },
       },
       fontFamily: {
@@ -33,15 +37,15 @@ const config: Config = {
       },
       boxShadow: {
         'soft': '0 2px 12px rgba(48, 37, 31, 0.04)',
-        'card': '0 4px 20px -2px rgba(48, 37, 31, 0.06)',
+        'card': '0 6px 20px -4px rgba(185, 120, 82, 0.08)',
         'elevated': '0 20px 40px -15px rgba(48, 37, 31, 0.12)',
         'luxury': '0 10px 30px -10px rgba(48, 37, 31, 0.08)',
-        'luxury-hover': '0 20px 40px -15px rgba(48, 37, 31, 0.15)',
+        'luxury-hover': '0 20px 40px -15px rgba(185, 120, 82, 0.18)',
         'gold-glow': '0 0 25px -5px rgba(201, 154, 104, 0.35)',
       },
       animation: {
-        'fade-in': 'fadeIn 0.5s ease-out forwards',
-        'slide-up': 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+        'fade-in': 'fadeIn 0.45s ease-out forwards',
+        'slide-up': 'slideUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards',
       },
       keyframes: {
         fadeIn: {
@@ -49,7 +53,7 @@ const config: Config = {
           '100%': { opacity: '1' },
         },
         slideUp: {
-          '0%': { opacity: '0', transform: 'translateY(16px)' },
+          '0%': { opacity: '0', transform: 'translateY(14px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
       },

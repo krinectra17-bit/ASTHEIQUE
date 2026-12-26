@@ -4,6 +4,7 @@ import { getAdminClient } from '@/lib/supabase/admin';
 
 const BUCKET_NAME = 'product-images';
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_FOLDERS = new Set(['products', 'categories', 'banners']);
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
@@ -47,6 +48,8 @@ export async function POST(request: NextRequest) {
 
     const formData = await request.formData();
     const fileEntry = formData.get('file');
+    const rawFolder = String(formData.get('folder') || 'products').toLowerCase().trim();
+    const folder = ALLOWED_FOLDERS.has(rawFolder) ? rawFolder : 'products';
 
     if (!(fileEntry instanceof File)) {
       return NextResponse.json(
@@ -91,7 +94,7 @@ export async function POST(request: NextRequest) {
 
         const ext = inferExtension(fileEntry.type, fileEntry.name);
         const safeName = sanitizeBaseName(fileEntry.name);
-        const objectPath = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}.${ext}`;
+        const objectPath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}.${ext}`;
 
         const { error: uploadError } = await admin.storage
           .from(BUCKET_NAME)

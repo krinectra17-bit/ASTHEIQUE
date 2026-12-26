@@ -1,14 +1,48 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { CartItem, Product, Coupon, PricingBreakdown } from '@/types';
-import { calculateCartPricing } from '@/lib/pricing/engine';
+import { CartItem, Product, Coupon, PricingBreakdown, Category } from '@/types';
+import {
+  calculateCartPricing,
+  SHIPPING_FREE_THRESHOLD,
+  STANDARD_SHIPPING_FEE,
+} from '@/lib/pricing/engine';
+
+export interface PublicStoreSettingsState {
+  storeName: string;
+  tagline: string;
+  supportPhone: string;
+  supportEmail?: string;
+  studioAddress?: string;
+  instagramUrl?: string;
+  instagramHandle?: string;
+  freeShippingThreshold: number;
+  standardShippingFee: number;
+  currency: string;
+  currencySymbol: string;
+}
+
+const DEFAULT_STORE_SETTINGS: PublicStoreSettingsState = {
+  storeName: 'AESTHIQUE',
+  tagline: 'The cutest things, just a click away',
+  supportPhone: '7852030852',
+  supportEmail: '',
+  studioAddress: '',
+  instagramUrl: '',
+  instagramHandle: '',
+  freeShippingThreshold: SHIPPING_FREE_THRESHOLD,
+  standardShippingFee: STANDARD_SHIPPING_FEE,
+  currency: 'INR',
+  currencySymbol: '₹',
+};
 
 interface StoreContextType {
   cart: CartItem[];
   wishlist: Product[];
   appliedCoupon: Coupon | null;
   pricing: PricingBreakdown;
+  storeSettings: PublicStoreSettingsState;
+  categories: Category[];
   isCartOpen: boolean;
   isSearchOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
@@ -71,10 +105,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<Product[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [storeSettings, setStoreSettings] = useState<PublicStoreSettingsState>(DEFAULT_STORE_SETTINGS);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
+
+  // Fetch public settings & categories dynamically on mount
+  useEffect(() => {
+    fetch('/api/settings/public')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && d.data) {
+          setStoreSettings((prev) => ({ ...prev, ...d.data }));
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/categories')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.data)) {
+          setCategories(d.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Load persisted state safely on client mount
   useEffect(() => {
@@ -116,7 +173,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, 3200);
   };
 
-  const pricing = calculateCartPricing(cart, appliedCoupon);
+  const shippingConfig = {
+    freeShippingThreshold: storeSettings.freeShippingThreshold,
+    standardShippingFee: storeSettings.standardShippingFee,
+  };
+
+  const pricing = calculateCartPricing(cart, appliedCoupon, shippingConfig);
 
   const addToCart = (product: Product, quantity = 1, variantId?: string | null) => {
     const selectedVariant = variantId
@@ -146,6 +208,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         variantName: selectedVariant ? `${selectedVariant.variantType}: ${selectedVariant.variantValue}` : null,
         sku: itemSku,
         unitPrice,
+        gstRate: product.gstRate ?? 18,
         quantity: Math.min(quantity, itemMaxStock),
         imageUrl: selectedVariant?.imageUrl || product.primaryImage,
         maxStock: itemMaxStock,
@@ -235,7 +298,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { success: false, message: `Coupon code "${code}" is invalid.` };
     }
 
-    const testPricing = calculateCartPricing(cart, matched);
+    const testPricing = calculateCartPricing(cart, matched, shippingConfig);
     if (testPricing.couponError) {
       return { success: false, message: testPricing.couponError };
     }
@@ -257,6 +320,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         wishlist,
         appliedCoupon,
         pricing,
+        storeSettings,
+        categories,
         isCartOpen,
         isSearchOpen,
         setIsCartOpen,

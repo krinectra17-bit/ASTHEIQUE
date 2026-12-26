@@ -605,7 +605,7 @@ export default function CheckoutPage() {
                       {item.productName}
                     </p>
                     <p className="text-[11px] text-[#B97852]">
-                      Qty: {item.quantity} × {formatPrice(item.unitPrice)}
+                      Qty: {item.quantity} × {formatPrice(item.unitPrice)} • GST {item.gstRate ?? 18}%
                     </p>
                   </div>
                   <span className="font-bold text-[#30251F] flex-shrink-0">
@@ -628,7 +628,7 @@ export default function CheckoutPage() {
                 </div>
               )}
               <div className="flex justify-between">
-                <span>Shipping Fee</span>
+                <span>Shipping Fee (Free above ₹{pricing.freeShippingThreshold})</span>
                 <span className="font-semibold text-[#30251F]">
                   {pricing.shippingFee === 0 ? (
                     <span className="text-emerald-800 font-bold uppercase text-[10px]">Free</span>
@@ -642,7 +642,10 @@ export default function CheckoutPage() {
                 <span className="text-lg text-[#B97852]">{formatPrice(pricing.total)}</span>
               </div>
               <p className="text-[10px] text-[#30251F]/60 text-right">
-                Includes ₹{pricing.taxAmount.toFixed(2)} GST.
+                Includes ₹{pricing.taxAmount.toFixed(2)} inclusive GST
+                {pricing.itemTaxBreakdown && pricing.itemTaxBreakdown.length > 0
+                  ? ` (${Array.from(new Set(pricing.itemTaxBreakdown.map((t) => `${t.gstRate}%`))).join(' / ')})`
+                  : ''}.
               </p>
             </div>
 

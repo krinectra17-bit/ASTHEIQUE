@@ -26,7 +26,7 @@ export default function AboutPage() {
             <span>Studio Manifesto</span>
           </span>
           <h1 className="font-editorial text-4xl sm:text-5xl lg:text-6xl font-bold text-aesthique-ivory tracking-tight">
-            Little Things, Better Living.
+            The cutest things, just a click away.
           </h1>
           <p className="text-xs sm:text-sm text-aesthique-ivory/80 max-w-2xl mx-auto leading-relaxed">
             AESTHIQUE was founded on a quiet conviction: the objects that inhabit our intimate daily spaces shape our tranquility, our presence, and our sense of home.

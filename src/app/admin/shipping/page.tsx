@@ -1,5 +1,5 @@
 import React from 'react';
-import { getAdminShipments } from '../actions';
+import { getAdminShipments, getIntegrationEnvironmentStatus } from '../actions';
 import { ShippingClient } from './shipping-client';
 
 export const metadata = {
@@ -7,23 +7,29 @@ export const metadata = {
 };
 
 export default async function AdminShippingPage() {
-  const shipments = await getAdminShipments();
+  const [shipments, envStatus] = await Promise.all([
+    getAdminShipments(),
+    getIntegrationEnvironmentStatus(),
+  ]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="border-b border-aesthique-beige pb-6">
-        <span className="text-[10px] uppercase tracking-[0.25em] text-aesthique-copper font-semibold block">
+      <div className="border-b border-[#E9DFD2] pb-6">
+        <span className="text-[10px] uppercase tracking-[0.25em] text-[#B97852] font-semibold block">
           Logistics Fulfillment Console
         </span>
-        <h1 className="font-editorial text-3xl font-bold text-aesthique-espresso">
+        <h1 className="font-editorial text-3xl font-bold text-[#30251F]">
           Shipments & Courier Tracking
         </h1>
-        <p className="text-xs text-aesthique-espresso/70 mt-1">
-          Monitor Shiprocket courier allocation, generate AWBs, review dispatch milestones, and audit warehouse serviceability.
+        <p className="text-xs text-[#30251F]/70 mt-1">
+          Monitor Shiprocket courier allocation, AWB dispatch status, and tracking updates.
         </p>
       </div>
 
-      <ShippingClient initialShipments={shipments} />
+      <ShippingClient
+        initialShipments={shipments}
+        shiprocketConfigured={envStatus.shiprocketConfigured}
+      />
     </div>
   );
 }

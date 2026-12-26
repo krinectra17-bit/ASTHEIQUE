@@ -81,7 +81,7 @@ export async function openRazorpayCheckout(
       amount: options.amount,
       currency: 'INR',
       name: 'AESTHIQUE',
-      description: 'Little Things, Better Living.',
+      description: 'The cutest things, just a click away',
       image: '/brand/aesthique-logo.png',
       order_id: options.razorpayOrderId,
       prefill: {

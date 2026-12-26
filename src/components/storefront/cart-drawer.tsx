@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { useStore } from '@/context/store-context';
 import { formatPrice } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { PRODUCTS } from '@/lib/data/mock-catalog';
+import { Product } from '@/types';
 import {
   X,
   Plus,
@@ -37,6 +37,7 @@ export const CartDrawer: React.FC = () => {
 
   const [couponInput, setCouponInput] = useState('');
   const [couponFeedback, setCouponFeedback] = useState<{ success?: boolean; message?: string } | null>(null);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
 
   useEffect(() => {
     document.body.style.overflow = isCartOpen ? 'hidden' : '';
@@ -44,6 +45,17 @@ export const CartDrawer: React.FC = () => {
       document.body.style.overflow = '';
     };
   }, [isCartOpen]);
+
+  useEffect(() => {
+    if (isCartOpen && catalogProducts.length === 0) {
+      fetch('/api/products?limit=6')
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.success && Array.isArray(d.data)) setCatalogProducts(d.data);
+        })
+        .catch(() => {});
+    }
+  }, [isCartOpen, catalogProducts.length]);
 
   if (!isCartOpen) return null;
 
@@ -57,12 +69,12 @@ export const CartDrawer: React.FC = () => {
 
   const freeShippingProgress = Math.min(
     100,
-    Math.round(((pricing.subtotal - pricing.discount) / 1999) * 100)
+    Math.round(((pricing.subtotal - pricing.discount) / (pricing.freeShippingThreshold || 999)) * 100)
   );
 
-  // Recommendations: items not yet in cart
+  // Recommendations: active catalog items not yet in cart
   const cartProductIds = new Set(cart.map((i) => i.productId));
-  const suggestedProducts = PRODUCTS.filter((p) => !cartProductIds.has(p.id)).slice(0, 2);
+  const suggestedProducts = catalogProducts.filter((p) => !cartProductIds.has(p.id)).slice(0, 2);
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -309,7 +321,7 @@ export const CartDrawer: React.FC = () => {
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span>Shipping</span>
+                  <span>Shipping (Free above ₹{pricing.freeShippingThreshold})</span>
                   <span className="font-semibold text-[#30251F]">
                     {pricing.shippingFee === 0 ? (
                       <span className="text-emerald-800 uppercase text-[10px] font-bold">Free</span>
@@ -322,6 +334,9 @@ export const CartDrawer: React.FC = () => {
                   <span>Estimated Total</span>
                   <span className="text-base text-[#B97852]">{formatPrice(pricing.total)}</span>
                 </div>
+                <p className="text-[10px] text-[#30251F]/60 text-right">
+                  Includes ₹{pricing.taxAmount.toFixed(2)} inclusive GST
+                </p>
               </div>
 
               {/* Action Buttons */}

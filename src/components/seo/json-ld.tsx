@@ -9,20 +9,14 @@ export function OrganizationJsonLd() {
     alternateName: 'Aesthique Living',
     url: 'https://aesthique.com',
     logo: 'https://aesthique.com/brand/aesthique-logo.png',
-    description: 'Little Things, Better Living. Premium lifestyle & artisanal everyday essentials.',
+    description: 'The cutest things, just a click away. Cute, trendy lifestyle & gifting essentials.',
     contactPoint: {
       '@type': 'ContactPoint',
-      telephone: '+91-9871024500',
+      telephone: '+91-7852030852',
       contactType: 'customer service',
-      email: 'concierge@aesthique.com',
       areaServed: 'IN',
       availableLanguage: ['en', 'hi'],
     },
-    sameAs: [
-      'https://instagram.com/aesthique.living',
-      'https://pinterest.com/aesthique',
-      'https://facebook.com/aesthique.living',
-    ],
   };
 
   return (

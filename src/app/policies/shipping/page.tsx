@@ -27,11 +27,11 @@ export default function ShippingPolicyPage() {
 
         <section className="space-y-2">
           <h2 className="font-editorial text-lg font-bold text-aesthique-espresso">
-            2. Shipping Fees & Free Shipping Threshold
+            2. Shipping Fees & Free Delivery Threshold
           </h2>
           <p>
-            - <strong>Orders of ₹1,999 and above:</strong> Complimentary Standard Pan-India Shipping.<br />
-            - <strong>Orders below ₹1,999:</strong> Flat delivery charge of ₹150 applied at checkout.
+            - <strong>Orders above ₹999:</strong> Free Standard Pan-India Delivery.<br />
+            - <strong>Orders of ₹999 and below:</strong> Flat standard shipping charge of ₹150 applied at checkout.
           </p>
         </section>
 

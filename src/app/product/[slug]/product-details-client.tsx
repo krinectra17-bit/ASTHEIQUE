@@ -289,7 +289,7 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
               )}
             </div>
             <p className="text-[11px] text-[#30251F]/60">
-              Inclusive of all taxes. Complimentary shipping across India on orders over ₹1,999.
+              Inclusive of {product.gstRate ?? 18}% GST. Free delivery across India on orders above ₹999.
             </p>
           </div>
 
@@ -543,7 +543,7 @@ export const ProductDetailsClient: React.FC<ProductDetailsClientProps> = ({
                 <strong>Delivery Timelines:</strong> Metro cities (Delhi, Mumbai, Bengaluru, Hyderabad, Chennai, Kolkata): 2-4 business days. Rest of India: 4-6 business days.
               </p>
               <p>
-                <strong>Free Shipping:</strong> Automatically applied at checkout on all orders exceeding ₹1,999.
+                <strong>Free Shipping:</strong> Automatically applied at checkout on all orders above ₹999.
               </p>
               <p>
                 <strong>Transit Guarantee:</strong> In the rare event of transit damage, notify our concierge with photos within 7 days for an immediate replacement.

@@ -20,9 +20,9 @@ const FAQ_DATA: { category: string; items: FAQItem[] }[] = [
           'Orders within Delhi NCR and metro cities (Mumbai, Bengaluru, Kolkata, Chennai) typically arrive within 2 to 4 business days. Regional and tier-2 locations take 3 to 5 business days. All shipments are expedited through Shiprocket partner couriers (BlueDart, Delhivery Express).',
       },
       {
-        question: 'Do you offer complimentary shipping?',
+        question: 'Do you offer free delivery?',
         answer:
-          'Yes, we provide complimentary standard shipping across all Indian pincodes on orders valued above ₹1,999. For orders under ₹1,999, a flat standard courier fee of ₹150 is applied at checkout.',
+          'Yes! We offer FREE delivery across India on all orders with merchandise subtotal above ₹999. For orders of ₹999 or below, our standard shipping charge of ₹150 applies at checkout.',
       },
       {
         question: 'Can I track my shipment in real time?',
@@ -55,9 +55,9 @@ const FAQ_DATA: { category: string; items: FAQItem[] }[] = [
     category: 'Returns & Transit Protection',
     items: [
       {
-        question: 'What happens if a fragile item arrives damaged?',
+        question: 'What happens if an item arrives damaged?',
         answer:
-          'We inspect and pack each item in multi-layered protective packaging. In the unlikely event of transit breakage, please share photos or video within 7 days of delivery at concierge@aesthique.com. We will immediately dispatch a priority replacement without requiring complex return shipping.',
+          'We inspect and pack each item in multi-layered protective packaging. In the unlikely event of transit breakage, please contact our Customer Care team at 7852030852 within 7 days of delivery with order photos, and we will arrange a quick replacement.',
       },
       {
         question: 'What is your return and exchange policy?',

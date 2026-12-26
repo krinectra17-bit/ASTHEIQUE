@@ -5,222 +5,143 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Product } from '@/types';
 import { useStore } from '@/context/store-context';
-import { formatPrice, calculateDiscount } from '@/lib/utils';
-import { Heart, ShoppingBag, Star, Check, Sparkles } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { formatPrice, calculateDiscount, cn } from '@/lib/utils';
+import { Heart, ShoppingBag, Plus, Check } from 'lucide-react';
 
-export interface ProductCardProps {
+interface ProductCardProps {
   product: Product;
-  priority?: boolean;
+  className?: string;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) => {
   const { addToCart, toggleWishlist, isInWishlist } = useStore();
-  const [isHovered, setIsHovered] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
 
-  const isWishlisted = isInWishlist(product.id);
-  const discountPercent = calculateDiscount(product.regularPrice, product.salePrice);
-  const secondaryImage = product.galleryImages?.[1] || product.primaryImage;
-  const isLowStock = product.stockQuantity > 0 && product.stockQuantity <= 15;
+  const effectivePrice = product.salePrice ?? product.regularPrice;
+  const discount = product.salePrice
+    ? calculateDiscount(product.regularPrice, product.salePrice)
+    : 0;
+  const wishlisted = isInWishlist(product.id);
+  const inStock = product.stockQuantity > 0;
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!inStock) return;
     addToCart(product, 1);
     setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1800);
+    setTimeout(() => setJustAdded(false), 1600);
   };
 
-  const handleWishlistToggle = (e: React.MouseEvent) => {
+  const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     toggleWishlist(product);
   };
 
   return (
-    <div
-      className="group flex flex-col bg-white border border-[#E9DFD2]/70 hover:border-[#C99A68]/60 rounded-xl overflow-hidden transition-all duration-300 shadow-sm hover:shadow-card relative"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+    <article
+      className={cn(
+        'group relative flex flex-col bg-white rounded-2xl border border-[#F4DDE4] p-2.5 sm:p-3 transition-all duration-300 hover:shadow-[0_12px_28px_-8px_rgba(232,122,150,0.22)] hover:border-[#F0B8C7]',
+        className
+      )}
     >
-      {/* Product Image Container (Editorial 4:5 aspect ratio) */}
-      <div className="relative aspect-[4/5] w-full bg-[#FAF7F2] overflow-hidden">
-        <Link href={`/product/${product.slug}`} className="block w-full h-full relative">
-          {/* Primary Image */}
-          <Image
-            src={product.primaryImage}
-            alt={product.name}
-            fill
-            priority={priority}
-            className={cn(
-              'object-cover transition-all duration-700 ease-out',
-              isHovered && secondaryImage !== product.primaryImage
-                ? 'opacity-0 scale-105'
-                : 'opacity-100 scale-100'
-            )}
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-          />
+      {/* Cute Pastel Rounded Image Area */}
+      <Link
+        href={`/product/${product.slug}`}
+        className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#FFF4F6] block"
+      >
+        <Image
+          src={product.primaryImage}
+          alt={product.name}
+          fill
+          className="object-contain p-2 sm:p-3 transition-transform duration-500 ease-out group-hover:scale-105"
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+        />
 
-          {/* Secondary Image for smooth hover crossfade */}
-          {secondaryImage && secondaryImage !== product.primaryImage && (
-            <Image
-              src={secondaryImage}
-              alt={`${product.name} view 2`}
-              fill
-              className={cn(
-                'object-cover transition-all duration-700 ease-out absolute inset-0',
-                isHovered ? 'opacity-100 scale-105' : 'opacity-0 scale-100'
-              )}
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            />
-          )}
-        </Link>
-
-        {/* Floating Minimal Badges */}
-        <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10 pointer-events-none">
-          {product.isBestseller && (
-            <span className="bg-[#1C1613] text-[#FAF7F2] text-[9px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-sm shadow-sm">
-              Bestseller
-            </span>
-          )}
-          {product.isNewArrival && (
-            <span className="bg-[#C99A68] text-white text-[9px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-sm shadow-sm">
-              New In
-            </span>
-          )}
-          {discountPercent > 0 && (
-            <span className="bg-[#B97852] text-white text-[9px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-sm shadow-sm">
-              -{discountPercent}%
-            </span>
-          )}
-        </div>
-
-        {/* Wishlist Button (Generous 36x36 hit area) */}
+        {/* Upper Right Wishlist Heart */}
         <button
-          onClick={handleWishlistToggle}
+          type="button"
+          onClick={handleWishlist}
+          aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
           className={cn(
-            'absolute top-2.5 right-2.5 w-9 h-9 inline-flex items-center justify-center rounded-full transition-all duration-300 z-10 shadow-sm focus:outline-none active:scale-90',
-            isWishlisted
-              ? 'bg-[#1C1613] text-[#C99A68]'
-              : 'bg-white/85 hover:bg-white text-[#30251F]/70 hover:text-[#B97852] backdrop-blur-sm'
+            'absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center transition-all shadow-sm active:scale-90 z-10',
+            wishlisted
+              ? 'bg-[#E86487] text-white'
+              : 'bg-white/95 text-[#30251F]/70 hover:text-[#E86487]'
           )}
-          aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
         >
-          <Heart className={cn('w-4 h-4 transition-transform duration-200', isWishlisted && 'fill-[#C99A68]')} />
+          <Heart className={cn('w-4 h-4', wishlisted && 'fill-white')} />
         </button>
 
-        {/* Desktop Quick Add To Bag Overlay Button */}
-        <div className="absolute bottom-2.5 inset-x-2.5 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-2 group-hover:translate-y-0 hidden sm:block z-10">
-          <button
-            onClick={handleQuickAdd}
-            disabled={product.stockQuantity <= 0}
+        {/* Subtle Tag Top Left */}
+        {(product.isNewArrival || !inStock) && (
+          <span
             className={cn(
-              'w-full flex items-center justify-center gap-2 text-xs uppercase tracking-widest font-semibold py-2.5 rounded-lg shadow-lg backdrop-blur-md transition-all',
+              'absolute top-2 left-2 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider shadow-xs',
+              !inStock
+                ? 'bg-[#30251F]/80 text-white'
+                : 'bg-[#FFF0F4] text-[#C94D71] border border-[#F6C8D6]'
+            )}
+          >
+            {!inStock ? 'Sold Out' : 'New'}
+          </span>
+        )}
+
+        {/* Quick Add Pill Button */}
+        {inStock && (
+          <button
+            type="button"
+            onClick={handleQuickAdd}
+            aria-label={`Add ${product.name} to cart`}
+            className={cn(
+              'absolute bottom-2 right-2 sm:left-2 sm:right-2 py-2 px-3 rounded-full text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all duration-300 shadow-sm active:scale-95 z-10',
               justAdded
-                ? 'bg-emerald-900 text-white'
-                : 'bg-[#1C1613]/90 hover:bg-[#1C1613] text-[#FAF7F2]'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-white/95 text-[#30251F] border border-[#F2D5DB] hover:bg-[#9C573A] hover:text-white hover:border-[#9C573A] sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0'
             )}
           >
             {justAdded ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-300" />
-                <span>Added to Bag</span>
+                <Check className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Added!</span>
               </>
-            ) : product.stockQuantity <= 0 ? (
-              <span>Sold Out</span>
             ) : (
               <>
-                <ShoppingBag className="w-3.5 h-3.5 text-[#C99A68]" />
-                <span>Quick Add</span>
+                <Plus className="w-3.5 h-3.5 sm:hidden" />
+                <ShoppingBag className="w-3.5 h-3.5 hidden sm:inline" />
+                <span className="hidden sm:inline">Quick Add</span>
               </>
             )}
           </button>
-        </div>
-      </div>
-
-      {/* Product Content Details */}
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
-        <div className="space-y-1">
-          {/* Category Tag */}
-          <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-[#B97852] font-semibold block truncate">
-            {product.categoryName}
-          </span>
-
-          {/* Product Title */}
-          <Link href={`/product/${product.slug}`} className="block group/title">
-            <h3 className="font-editorial text-[13px] sm:text-base font-semibold text-[#30251F] group-hover/title:text-[#B97852] transition-colors line-clamp-2 sm:line-clamp-1 leading-snug">
-              {product.name}
-            </h3>
-          </Link>
-
-          {/* Variants info if available */}
-          {product.variants && product.variants.length > 0 && (
-            <p className="text-[10px] sm:text-[11px] text-[#30251F]/60">
-              {product.variants.length} {product.variants[0].variantType.toLowerCase()} options
-            </p>
-          )}
-
-          {/* Rating */}
-          {product.rating && (
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <div className="flex items-center text-[#C99A68]">
-                {[...Array(5)].map((_, i) => (
-                  <Star
-                    key={i}
-                    className={cn(
-                      'w-3 h-3',
-                      i < Math.floor(product.rating!)
-                        ? 'fill-[#C99A68] text-[#C99A68]'
-                        : 'text-[#E9DFD2] fill-[#E9DFD2]'
-                    )}
-                  />
-                ))}
-              </div>
-              <span className="text-[10px] text-[#30251F]/60 font-medium">
-                ({product.reviewCount ?? 0})
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Pricing & Mobile Quick Add */}
-        <div className="pt-2 border-t border-[#E9DFD2]/50 flex items-center justify-between gap-2">
-          <div className="flex flex-col xs:flex-row xs:items-baseline gap-0.5 xs:gap-1.5 min-w-0">
-            <span className="text-sm sm:text-base font-semibold text-[#30251F]">
-              {formatPrice(product.salePrice ?? product.regularPrice)}
-            </span>
-            {product.salePrice && (
-              <span className="text-[11px] sm:text-xs text-[#30251F]/40 line-through">
-                {formatPrice(product.regularPrice)}
-              </span>
-            )}
-          </div>
-
-          {/* Mobile Quick Add Button (Ergonomic 38x38 tap target) */}
-          <button
-            onClick={handleQuickAdd}
-            disabled={product.stockQuantity <= 0}
-            className={cn(
-              'sm:hidden min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-xl transition-all border active:scale-90 flex-shrink-0',
-              justAdded
-                ? 'bg-emerald-800 text-white border-emerald-800'
-                : 'bg-[#FAF7F2] text-[#30251F] hover:bg-[#30251F] hover:text-white border-[#E9DFD2]'
-            )}
-            aria-label={`Add ${product.name} to cart`}
-          >
-            {justAdded ? <Check className="w-4 h-4" /> : <ShoppingBag className="w-4 h-4" />}
-          </button>
-        </div>
-
-        {/* Low Stock Urgency Pill */}
-        {isLowStock && (
-          <div className="pt-1 flex items-center gap-1 text-[10px] text-amber-800 font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
-            <span>Only {product.stockQuantity} pieces remaining</span>
-          </div>
         )}
+      </Link>
+
+      {/* Clean Typography Info Area */}
+      <div className="pt-2.5 px-1 flex-1 flex flex-col justify-between gap-1.5">
+        <Link href={`/product/${product.slug}`} className="block">
+          <h3 className="text-xs sm:text-sm font-semibold text-[#30251F] line-clamp-2 leading-snug group-hover:text-[#A65E3E] transition-colors">
+            {product.name}
+          </h3>
+        </Link>
+
+        {/* Price + Regular Price + Soft Rose Discount Badge */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="text-sm sm:text-base font-bold text-[#30251F]">
+            {formatPrice(effectivePrice)}
+          </span>
+          {product.salePrice && (
+            <span className="text-[11px] text-[#30251F]/45 line-through">
+              {formatPrice(product.regularPrice)}
+            </span>
+          )}
+          {discount > 0 && (
+            <span className="ml-auto bg-[#FDE4EB] text-[#D24B72] text-[10px] font-bold px-2 py-0.5 rounded-full">
+              -{discount}%
+            </span>
+          )}
+        </div>
       </div>
-    </div>
+    </article>
   );
 };

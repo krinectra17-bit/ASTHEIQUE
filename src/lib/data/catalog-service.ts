@@ -1,6 +1,121 @@
 import { createClient } from '@/lib/supabase/client';
-import { CATEGORIES, PRODUCTS } from './mock-catalog';
-import { Category, Product, ProductVariant } from '@/types';
+import { CATEGORIES, PRODUCTS, HOMEPAGE_BANNERS } from './mock-catalog';
+import { Category, Product, ProductVariant, HomepageBanner } from '@/types';
+import { SHIPPING_FREE_THRESHOLD, STANDARD_SHIPPING_FEE, DEFAULT_GST_RATE } from '@/lib/pricing/engine';
+
+export interface PublicStoreSettings {
+  storeName: string;
+  tagline: string;
+  supportPhone: string;
+  supportEmail?: string;
+  studioAddress?: string;
+  instagramUrl?: string;
+  instagramHandle?: string;
+  freeShippingThreshold: number;
+  standardShippingFee: number;
+  currency: string;
+  currencySymbol: string;
+}
+
+export const DEFAULT_PUBLIC_SETTINGS: PublicStoreSettings = {
+  storeName: 'AESTHIQUE',
+  tagline: 'The cutest things, just a click away',
+  supportPhone: '7852030852',
+  supportEmail: '',
+  studioAddress: '',
+  instagramUrl: '',
+  instagramHandle: '',
+  freeShippingThreshold: SHIPPING_FREE_THRESHOLD,
+  standardShippingFee: STANDARD_SHIPPING_FEE,
+  currency: 'INR',
+  currencySymbol: '₹',
+};
+
+export async function getStorePublicSettings(): Promise<PublicStoreSettings> {
+  const result: PublicStoreSettings = { ...DEFAULT_PUBLIC_SETTINGS };
+
+  try {
+    const supabase = createClient();
+    const { data } = await supabase.from('store_settings').select('key, value');
+    if (data && data.length > 0) {
+      data.forEach((row: any) => {
+        if (row.key === 'store_info' && row.value) {
+          const val = row.value;
+          result.storeName = val.store_name || result.storeName;
+          const dbTagline = val.tagline;
+          // Preserve updated tagline if DB still holds old placeholder string
+          result.tagline =
+            dbTagline && dbTagline !== 'Little Things, Better Living.'
+              ? dbTagline
+              : DEFAULT_PUBLIC_SETTINGS.tagline;
+          const dbPhone = val.support_phone;
+          result.supportPhone =
+            dbPhone && dbPhone !== '+91 98710 24500'
+              ? dbPhone
+              : DEFAULT_PUBLIC_SETTINGS.supportPhone;
+          if (val.support_email && val.support_email !== 'concierge@aesthique.com') {
+            result.supportEmail = val.support_email;
+          }
+          if (val.studio_address) result.studioAddress = val.studio_address;
+          if (val.instagram_url) result.instagramUrl = val.instagram_url;
+          if (val.instagram_handle) result.instagramHandle = val.instagram_handle;
+          result.currency = val.currency || result.currency;
+          result.currencySymbol = val.currency_symbol || result.currencySymbol;
+        }
+        if (row.key === 'shipping_thresholds' && row.value) {
+          const thr = Number(row.value.free_shipping_threshold);
+          const fee = Number(row.value.standard_shipping_fee);
+          if (!Number.isNaN(thr) && thr >= 0) {
+            result.freeShippingThreshold = thr === 1999 ? SHIPPING_FREE_THRESHOLD : thr;
+          }
+          if (!Number.isNaN(fee) && fee >= 0) {
+            result.standardShippingFee = fee;
+          }
+        }
+      });
+    }
+  } catch {
+    // Graceful fallback to defaults
+  }
+
+  return result;
+}
+
+export async function getPublicBanners(): Promise<HomepageBanner[]> {
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('homepage_banners')
+      .select('*')
+      .eq('is_active', true)
+      .order('display_order', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      return data.map((b: any) => {
+        const isLegacyHero =
+          b.banner_type === 'hero' &&
+          (b.title === 'Make Everyday Living Beautiful.' ||
+            (typeof b.image_url === 'string' && b.image_url.includes('unsplash.com')));
+        return {
+          id: b.id,
+          bannerType: b.banner_type,
+          title: isLegacyHero ? 'Cute Finds, Happy Vibes!' : b.title,
+          subtitle: isLegacyHero
+            ? 'The cutest things, just a click away — discover plushies, pastel tumblers, stationery & gifts.'
+            : b.subtitle,
+          imageUrl: isLegacyHero ? '/brand/hero-cute.jpg' : b.image_url,
+          linkUrl: b.link_url,
+          buttonText: isLegacyHero ? 'Shop Now' : b.button_text,
+          displayOrder: b.display_order,
+          isActive: b.is_active,
+        };
+      });
+    }
+  } catch {
+    // Fall through
+  }
+  return HOMEPAGE_BANNERS.filter((b) => b.isActive);
+}
 
 export interface ProductQueryOptions {
   search?: string;
@@ -38,18 +153,36 @@ export async function getCategories(): Promise<Category[]> {
       return CATEGORIES;
     }
 
-    return data.map((c: any) => ({
-      id: c.id,
-      parentId: c.parent_id,
-      name: c.name,
-      slug: c.slug,
-      description: c.description,
-      imageUrl: c.image_url?.includes('photo-1608248597359-2e11894a4b27')
-        ? 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=1200&q=80'
-        : c.image_url,
-      displayOrder: c.display_order,
-      isActive: c.is_active,
-    }));
+    const LEGACY_CATEGORY_IMAGE_MAP: Record<string, string> = {
+      'home-and-living': '/categories/home-and-living.jpg',
+      'kitchen-essentials': '/categories/kitchen-essentials.jpg',
+      'home-decor': '/categories/home-decor.jpg',
+      'personal-care': '/categories/personal-care.jpg',
+      'beauty-and-wellness': '/categories/beauty-and-wellness.jpg',
+      'lifestyle-accessories': '/categories/lifestyle-accessories.jpg',
+      'storage-and-organisation': '/categories/storage-and-organisation.jpg',
+      'daily-essentials': '/categories/daily-essentials.jpg',
+      'travel-essentials': '/categories/travel-essentials.jpg',
+      'gifts-and-collections': '/categories/gifts-and-collections.jpg',
+    };
+
+    return data.map((c: any) => {
+      const legacyReplacement = LEGACY_CATEGORY_IMAGE_MAP[c.slug];
+      const useCuratedPastel =
+        legacyReplacement &&
+        (!c.image_url ||
+          (typeof c.image_url === 'string' && c.image_url.includes('unsplash.com')));
+      return {
+        id: c.id,
+        parentId: c.parent_id,
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+        imageUrl: useCuratedPastel ? legacyReplacement : c.image_url,
+        displayOrder: c.display_order,
+        isActive: c.is_active,
+      };
+    });
   } catch {
     return CATEGORIES;
   }
@@ -125,11 +258,17 @@ export async function getPaginatedProducts(
       return filterMockProducts(options, page, limit);
     }
 
-    const mappedProducts: Product[] = data.map((p: any) => {
+    // Filter by categorySlug if requested
+    let filteredRows = data;
+    if (options.categorySlug && options.categorySlug !== 'all') {
+      filteredRows = data.filter((p: any) => p.categories?.slug === options.categorySlug);
+    }
+
+    const mappedProducts: Product[] = filteredRows.map((p: any) => {
       const primaryImg =
         p.product_images?.find((img: any) => img.is_primary)?.image_url ||
         p.product_images?.[0]?.image_url ||
-        'https://images.unsplash.com/photo-1616046229478-9901c5536a45?auto=format&fit=crop&w=1000&q=80';
+        '/products/actual/webp/hello-kitty-tutu-plush.webp';
 
       const gallery = (p.product_images || [])
         .sort((a: any, b: any) => a.display_order - b.display_order)
@@ -160,6 +299,17 @@ export async function getPaginatedProducts(
         };
       });
 
+      const gstFromSpecs = Array.isArray(p.specifications)
+        ? p.specifications.find((s: any) => s?.label === 'GST Rate')?.value
+        : undefined;
+      const parsedSpecGst = gstFromSpecs ? Number(String(gstFromSpecs).replace(/[^0-9.]/g, '')) : NaN;
+      const gstRate =
+        p.gst_rate !== undefined && p.gst_rate !== null
+          ? Number(p.gst_rate)
+          : !Number.isNaN(parsedSpecGst)
+            ? parsedSpecGst
+            : DEFAULT_GST_RATE;
+
       return {
         id: p.id,
         categoryId: p.category_id,
@@ -172,6 +322,7 @@ export async function getPaginatedProducts(
         fullDescription: p.full_description || '',
         regularPrice: Number(p.regular_price),
         salePrice: p.sale_price ? Number(p.sale_price) : null,
+        gstRate,
         weightInGrams: p.weight_in_grams,
         dimensionsCm: p.dimensions_cm || { length: 10, breadth: 10, height: 10 },
         specifications: p.specifications || [],
@@ -192,7 +343,9 @@ export async function getPaginatedProducts(
       };
     });
 
-    const total = count || mappedProducts.length;
+    const total = options.categorySlug && options.categorySlug !== 'all'
+      ? mappedProducts.length
+      : count || mappedProducts.length;
 
     return {
       products: mappedProducts,
@@ -262,6 +415,17 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       };
     });
 
+    const gstFromSpecs = Array.isArray(data.specifications)
+      ? data.specifications.find((s: any) => s?.label === 'GST Rate')?.value
+      : undefined;
+    const parsedSpecGst = gstFromSpecs ? Number(String(gstFromSpecs).replace(/[^0-9.]/g, '')) : NaN;
+    const gstRate =
+      data.gst_rate !== undefined && data.gst_rate !== null
+        ? Number(data.gst_rate)
+        : !Number.isNaN(parsedSpecGst)
+          ? parsedSpecGst
+          : DEFAULT_GST_RATE;
+
     return {
       id: data.id,
       categoryId: data.category_id,
@@ -274,6 +438,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       fullDescription: data.full_description || '',
       regularPrice: Number(data.regular_price),
       salePrice: data.sale_price ? Number(data.sale_price) : null,
+      gstRate,
       weightInGrams: data.weight_in_grams,
       dimensionsCm: data.dimensions_cm || { length: 10, breadth: 10, height: 10 },
       specifications: data.specifications || [],

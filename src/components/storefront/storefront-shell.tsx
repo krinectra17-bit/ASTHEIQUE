@@ -8,20 +8,17 @@ import { Footer } from '@/components/storefront/footer';
 import { CartDrawer } from '@/components/storefront/cart-drawer';
 import { SearchModal } from '@/components/storefront/search-modal';
 import { MobileBottomNav } from '@/components/storefront/mobile-bottom-nav';
+import { WhatsAppFloat } from '@/components/storefront/whatsapp-float';
 import { ToastNotification } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 
-/**
- * Separates storefront chrome (header, announcement, footer, drawers, mobile thumb nav)
- * cleanly from dedicated workspaces like /admin while reserving safe bottom space on mobile.
- */
 export const StorefrontShell: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const pathname = usePathname();
   const isAdmin = pathname.startsWith('/admin');
-  const hasBottomBar =
-    !isAdmin && !pathname.startsWith('/checkout');
+  const isCheckout = pathname.startsWith('/checkout');
+  const hasBottomBar = !isAdmin && !isCheckout;
 
   if (isAdmin) {
     return (
@@ -34,7 +31,7 @@ export const StorefrontShell: React.FC<{ children: React.ReactNode }> = ({
 
   return (
     <>
-      <div className={cn('flex-1 flex flex-col', hasBottomBar && 'pb-[64px] lg:pb-0')}>
+      <div className={cn('flex-1 flex flex-col bg-[#FFF9F7]', hasBottomBar && 'pb-[64px] lg:pb-0')}>
         <AnnouncementBar />
         <Header />
         <main className="flex-1">{children}</main>
@@ -43,6 +40,7 @@ export const StorefrontShell: React.FC<{ children: React.ReactNode }> = ({
       <CartDrawer />
       <SearchModal />
       <MobileBottomNav />
+      {!isCheckout && <WhatsAppFloat />}
       <ToastNotification />
     </>
   );

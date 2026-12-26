@@ -1,94 +1,38 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { Sparkles, ChevronLeft, ChevronRight, X, Truck, Tag, ShieldCheck } from 'lucide-react';
+import React from 'react';
+import { Truck, Tag, Sparkles } from 'lucide-react';
+import { useStore } from '@/context/store-context';
 
-const MESSAGES = [
-  {
-    icon: Truck,
-    text: 'Complimentary shipping across India on orders over ₹1,999',
-    shortText: 'Free India shipping over ₹1,999',
-    link: '/shop',
-    linkText: 'Shop All',
-  },
-  {
-    icon: Tag,
-    text: 'Welcome to AESTHIQUE — Use code WELCOME10 for 10% off',
-    shortText: 'Use code WELCOME10 for 10% off',
-    link: '/shop',
-    linkText: 'Apply Code',
-  },
-  {
-    icon: ShieldCheck,
-    text: 'Handcrafted stoneware, French linens & heirloom brass accents',
-    shortText: 'Handcrafted stoneware, linens & brass',
-    link: '/about',
-    linkText: 'Our Craft',
-  },
-];
-
+/**
+ * Top pastel-warm announcement strip showing real free shipping threshold & offers.
+ */
 export const AnnouncementBar: React.FC = () => {
-  const [isVisible, setIsVisible] = useState(true);
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % MESSAGES.length);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, []);
-
-  if (!isVisible) return null;
-
-  const current = MESSAGES[currentIndex];
-  const Icon = current.icon;
+  const { storeSettings } = useStore();
+  const threshold = storeSettings?.freeShippingThreshold ?? 999;
 
   return (
-    <aside aria-label="Store Announcements" className="bg-[#1C1613] text-[#FAF7F2] text-[10px] sm:text-xs tracking-wider uppercase py-1.5 sm:py-2 px-3 sm:px-6 relative z-40 border-b border-[#C99A68]/20 transition-all duration-300">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-        {/* Navigation arrows for desktop */}
-        <button
-          onClick={() => setCurrentIndex((prev) => (prev - 1 + MESSAGES.length) % MESSAGES.length)}
-          className="hidden sm:inline-flex p-1 text-[#FAF7F2]/40 hover:text-[#C99A68] transition-colors focus:outline-none"
-          aria-label="Previous announcement"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-        </button>
+    <aside
+      aria-label="Promotional Announcements"
+      className="bg-[#9C573A] text-[#FFF9F7] text-[10px] sm:text-xs py-2 px-3 sm:px-6 relative z-40"
+    >
+      <div className="max-w-7xl mx-auto flex items-center justify-center md:justify-between gap-4 text-center">
+        <span className="inline-flex items-center gap-1.5 font-medium tracking-wide">
+          <Truck className="w-3.5 h-3.5 text-[#FCD9D0] shrink-0" />
+          <span>Free Delivery on Orders Above ₹{threshold.toLocaleString('en-IN')}</span>
+        </span>
 
-        {/* Center message with icon & clean single-line fit on mobile */}
-        <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 text-center animate-fadeIn transition-all">
-          <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#C99A68] flex-shrink-0" />
-          <span className="font-normal text-[#FAF7F2]/90 truncate sm:hidden">
-            {current.shortText}
+        <span className="hidden md:inline-flex items-center gap-1.5 font-medium tracking-wide border-x border-white/20 px-6">
+          <Tag className="w-3.5 h-3.5 text-[#FCD9D0] shrink-0" />
+          <span>
+            Use Code <strong className="text-white">WELCOME10</strong> for 10% OFF Your First Order
           </span>
-          <span className="hidden sm:inline font-normal text-[#FAF7F2]/90">
-            {current.text}
-          </span>
-          <Link
-            href={current.link}
-            className="text-[#C99A68] hover:text-white font-medium underline underline-offset-4 ml-1 hidden sm:inline whitespace-nowrap transition-colors"
-          >
-            {current.linkText} →
-          </Link>
-        </div>
+        </span>
 
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            onClick={() => setCurrentIndex((prev) => (prev + 1) % MESSAGES.length)}
-            className="hidden sm:inline-flex p-1 text-[#FAF7F2]/40 hover:text-[#C99A68] transition-colors focus:outline-none"
-            aria-label="Next announcement"
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setIsVisible(false)}
-            className="p-1 text-[#FAF7F2]/40 hover:text-[#FAF7F2] transition-colors focus:outline-none"
-            aria-label="Dismiss announcement bar"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <span className="hidden lg:inline-flex items-center gap-1.5 font-medium tracking-wide">
+          <Sparkles className="w-3.5 h-3.5 text-[#FCD9D0] shrink-0" />
+          <span>{storeSettings?.tagline || 'The cutest things, just a click away'} ♡</span>
+        </span>
       </div>
     </aside>
   );

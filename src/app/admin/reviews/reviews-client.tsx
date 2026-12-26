@@ -3,111 +3,149 @@
 import React, { useState } from 'react';
 import { ProductReview } from '@/types';
 import { moderateReview } from '../actions';
-import { formatDate } from '@/lib/utils';
-import { Star, CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
+import { Star, CheckCircle2, EyeOff, MessageSquare, ShieldCheck } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-interface ReviewsClientProps {
-  initialReviews: ProductReview[];
-}
-
-export function ReviewsClient({ initialReviews }: ReviewsClientProps) {
+export function ReviewsClient({ initialReviews }: { initialReviews: ProductReview[] }) {
   const [reviews, setReviews] = useState<ProductReview[]>(initialReviews);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const handleModerate = async (reviewId: string, isApproved: boolean) => {
-    setReviews((prev) =>
-      prev.map((r) => (r.id === reviewId ? { ...r, isApproved } : r))
-    );
-    await moderateReview(reviewId, isApproved);
+  const handleToggleReview = async (rev: ProductReview) => {
+    setTogglingId(rev.id);
+    setMessage(null);
+    const res = await moderateReview(rev.id, !rev.isApproved);
+    setTogglingId(null);
+
+    if (res.success) {
+      setReviews((prev) =>
+        prev.map((r) => (r.id === rev.id ? { ...r, isApproved: !r.isApproved } : r))
+      );
+      setMessage({
+        type: 'success',
+        text: `Review by ${rev.authorName} ${!rev.isApproved ? 'approved & published' : 'hidden from storefront'}.`,
+      });
+    } else {
+      setMessage({ type: 'error', text: res.error || 'Could not update review status.' });
+    }
   };
 
   return (
-    <div className="bg-white border border-aesthique-beige shadow-sm overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-aesthique-ivory/60 text-aesthique-espresso/70 uppercase tracking-wider text-[10px] font-semibold border-b border-aesthique-beige">
-            <tr>
-              <th className="py-3 px-6">Author</th>
-              <th className="py-3 px-6">Rating</th>
-              <th className="py-3 px-6">Review Headline & Feedback</th>
-              <th className="py-3 px-6">Date</th>
-              <th className="py-3 px-6">Status</th>
-              <th className="py-3 px-6 text-right">Moderation</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-aesthique-beige/50">
-            {reviews.map((r) => (
-              <tr key={r.id} className="hover:bg-aesthique-ivory/30 transition-colors">
-                <td className="py-4 px-6">
-                  <span className="font-semibold text-aesthique-espresso block">
-                    {r.authorName}
-                  </span>
-                  {r.isVerifiedPurchase && (
-                    <span className="inline-flex items-center gap-1 text-[10px] text-emerald-800 font-medium">
-                      <ShieldCheck className="w-3 h-3" />
-                      <span>Verified Buyer</span>
+    <div className="space-y-6">
+      {message && (
+        <div
+          className={cn(
+            'p-3.5 rounded-xl border text-xs font-medium',
+            message.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          )}
+        >
+          {message.text}
+        </div>
+      )}
+
+      {reviews.length === 0 ? (
+        <div className="bg-white border border-[#E9DFD2] rounded-2xl py-16 px-6 text-center space-y-3 shadow-sm">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[#F8F4ED] border border-[#E9DFD2] flex items-center justify-center text-[#B97852]">
+            <MessageSquare className="w-6 h-6" />
+          </div>
+          <h3 className="font-editorial text-lg font-bold text-[#30251F]">
+            No customer reviews yet
+          </h3>
+          <p className="text-xs text-[#30251F]/60 max-w-sm mx-auto">
+            Verified customer reviews submitted on product pages will appear here for moderation.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {reviews.map((r) => (
+            <div
+              key={r.id}
+              className="bg-white border border-[#E9DFD2] rounded-2xl p-6 space-y-4 shadow-sm flex flex-col justify-between"
+            >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <span className="font-bold text-sm text-[#30251F] block">
+                      {r.authorName}
                     </span>
-                  )}
-                </td>
-                <td className="py-4 px-6">
-                  <div className="flex items-center gap-0.5 text-aesthique-gold">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <Star
-                        key={idx}
-                        className={`w-3.5 h-3.5 ${
-                          idx < r.rating ? 'fill-current' : 'text-gray-300'
-                        }`}
-                      />
-                    ))}
+                    <div className="flex items-center gap-1 mt-1 text-[#C99A68]">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          className={cn(
+                            'w-3.5 h-3.5',
+                            i < r.rating ? 'fill-[#C99A68]' : 'text-[#E9DFD2] fill-[#E9DFD2]'
+                          )}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </td>
-                <td className="py-4 px-6 max-w-md">
-                  {r.headline && (
-                    <span className="font-semibold text-aesthique-espresso block mb-0.5">
-                      {r.headline}
-                    </span>
-                  )}
-                  <p className="text-aesthique-espresso/70 line-clamp-2 leading-relaxed">
-                    {r.reviewText}
-                  </p>
-                </td>
-                <td className="py-4 px-6 text-aesthique-espresso/60 font-mono text-[11px]">
-                  {formatDate(r.createdAt)}
-                </td>
-                <td className="py-4 px-6">
                   <span
-                    className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                    className={cn(
+                      'text-[9px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border',
                       r.isApproved
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                    )}
                   >
-                    {r.isApproved ? 'Approved & Public' : 'Pending Review'}
+                    {r.isApproved ? 'Published' : 'Hidden'}
                   </span>
-                </td>
-                <td className="py-4 px-6 text-right space-x-2">
-                  {!r.isApproved ? (
-                    <button
-                      onClick={() => handleModerate(r.id, true)}
-                      className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold uppercase tracking-wider text-[11px]"
-                    >
+                </div>
+
+                {r.headline && (
+                  <h4 className="font-editorial text-sm font-bold text-[#30251F]">
+                    &ldquo;{r.headline}&rdquo;
+                  </h4>
+                )}
+                <p className="text-xs text-[#30251F]/80 leading-relaxed italic">
+                  {r.reviewText}
+                </p>
+
+                {r.isVerifiedPurchase && (
+                  <div className="flex items-center gap-1 text-[10px] text-emerald-800 font-semibold">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Verified Purchase</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-[#E9DFD2] flex items-center justify-between text-xs">
+                <span className="text-[11px] text-[#30251F]/50">
+                  {new Date(r.createdAt).toLocaleDateString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </span>
+                <button
+                  disabled={togglingId === r.id}
+                  onClick={() => handleToggleReview(r)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition-colors border text-xs',
+                    r.isApproved
+                      ? 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                  )}
+                >
+                  {r.isApproved ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Hide Review</span>
+                    </>
+                  ) : (
+                    <>
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Approve</span>
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => handleModerate(r.id, false)}
-                      className="inline-flex items-center gap-1 text-rose-700 hover:text-rose-900 font-semibold uppercase tracking-wider text-[11px]"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Reject</span>
-                    </button>
+                    </>
                   )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

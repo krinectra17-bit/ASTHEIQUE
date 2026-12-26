@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin/auth';
+import { getIntegrationEnvironmentStatus } from './actions';
 import { AdminLoginCard } from '@/components/admin/admin-login-card';
 import { AdminSignoutButton } from '@/components/admin/admin-signout-button';
 import {
@@ -37,6 +38,8 @@ export default async function AdminLayout({
   if (!valid) {
     return <AdminLoginCard />;
   }
+
+  const envStatus = await getIntegrationEnvironmentStatus();
 
   const navItems = [
     { label: 'Overview', href: '/admin', icon: LayoutDashboard },
@@ -128,9 +131,21 @@ export default async function AdminLayout({
 
           <div className="flex items-center gap-4 text-xs">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-[11px] font-semibold text-emerald-800">
-                Supabase & Razorpay Synchronized
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  envStatus.serviceRoleConfigured
+                    ? 'bg-emerald-500 animate-pulse'
+                    : envStatus.supabaseConnected
+                      ? 'bg-amber-500'
+                      : 'bg-rose-500'
+                }`}
+              />
+              <span className="text-[11px] font-semibold text-aesthique-espresso/80">
+                {envStatus.serviceRoleConfigured
+                  ? 'Database Live Sync'
+                  : envStatus.supabaseConnected
+                    ? 'Read Mode (Service Key Needed for Writes)'
+                    : 'Database Disconnected'}
               </span>
             </div>
 

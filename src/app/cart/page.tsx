@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useStore } from '@/context/store-context';
 import { formatPrice } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { PRODUCTS } from '@/lib/data/mock-catalog';
+import { Product } from '@/types';
 import { ProductCard } from '@/components/storefront/product-card';
 import {
   Trash2,
@@ -35,6 +35,16 @@ export default function CartPage() {
 
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState<string | null>(null);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+
+  useEffect(() => {
+    fetch('/api/products?limit=8')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.data)) setCatalogProducts(d.data);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,12 +60,12 @@ export default function CartPage() {
 
   const freeShippingProgress = Math.min(
     100,
-    Math.round(((pricing.subtotal - pricing.discount) / 1999) * 100)
+    Math.round(((pricing.subtotal - pricing.discount) / (pricing.freeShippingThreshold || 999)) * 100)
   );
 
-  // Recommendations: products not in cart
+  // Recommendations: active products not in cart
   const cartIds = new Set(cart.map((i) => i.productId));
-  const recommendedItems = PRODUCTS.filter((p) => !cartIds.has(p.id)).slice(0, 4);
+  const recommendedItems = catalogProducts.filter((p) => !cartIds.has(p.id)).slice(0, 4);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-16 space-y-10">
@@ -148,7 +158,7 @@ export default function CartPage() {
                         </p>
                       )}
                       <p className="text-xs text-[#30251F]/60 mt-0.5">
-                        SKU: {item.sku}
+                        SKU: {item.sku} • GST {item.gstRate ?? 18}%
                       </p>
                       <p className="text-xs font-semibold text-[#30251F] sm:hidden mt-2">
                         {formatPrice(item.unitPrice)}
@@ -273,7 +283,7 @@ export default function CartPage() {
                 </div>
               )}
               <div className="flex justify-between">
-                <span>Shipping Fee</span>
+                <span>Shipping Fee (Free above ₹{pricing.freeShippingThreshold})</span>
                 <span className="font-semibold text-[#30251F]">
                   {pricing.shippingFee === 0 ? (
                     <span className="text-emerald-800 font-bold uppercase text-[10px]">Free</span>
@@ -287,7 +297,10 @@ export default function CartPage() {
                 <span className="text-lg text-[#B97852]">{formatPrice(pricing.total)}</span>
               </div>
               <p className="text-[10px] text-[#30251F]/60 text-right">
-                Includes 18% GST (₹{pricing.taxAmount.toFixed(2)})
+                Includes ₹{pricing.taxAmount.toFixed(2)} inclusive GST
+                {pricing.itemTaxBreakdown && pricing.itemTaxBreakdown.length > 0
+                  ? ` (${Array.from(new Set(pricing.itemTaxBreakdown.map((t) => `${t.gstRate}%`))).join(' / ')})`
+                  : ''}
               </p>
             </div>
 

@@ -22,11 +22,11 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: 'AESTHIQUE — Little Things, Better Living.',
+    default: 'AESTHIQUE — The cutest things, just a click away',
     template: '%s | AESTHIQUE',
   },
   description:
-    'Thoughtfully selected everyday lifestyle essentials. Elevated ceramics, French linens, brass accoutrements, and grounding body care.',
+    'The cutest things, just a click away. Discover cute, trendy and everyday lifestyle essentials, gifts, plushies, stationery and drinkware at AESTHIQUE.',
   keywords: [
     'AESTHIQUE',
     'lifestyle essentials',
@@ -39,9 +39,9 @@ export const metadata: Metadata = {
   authors: [{ name: 'AESTHIQUE Studio' }],
   metadataBase: new URL('https://aesthique.com'),
   openGraph: {
-    title: 'AESTHIQUE — Little Things, Better Living.',
+    title: 'AESTHIQUE — The cutest things, just a click away',
     description:
-      'Thoughtfully selected essentials for a more beautiful, comfortable and effortless everyday life.',
+      'Discover cute, trendy and everyday essentials, plushies, drinkware, stationery and gifts at AESTHIQUE.',
     url: 'https://aesthique.com',
     siteName: 'AESTHIQUE',
     images: [

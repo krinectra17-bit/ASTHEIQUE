@@ -1,5 +1,6 @@
 import { getAdminClient } from '@/lib/supabase/admin';
-import { calculateCartPricing } from '@/lib/pricing/engine';
+import { calculateCartPricing, calculateItemInclusiveTax, DEFAULT_GST_RATE } from '@/lib/pricing/engine';
+import { getStorePublicSettings } from '@/lib/data/catalog-service';
 import { validateCoupon, recordCouponRedemption } from '@/lib/coupons/service';
 import { reserveStock, commitStock, releaseStock } from '@/lib/inventory/service';
 import { PRODUCTS } from '@/lib/data/mock-catalog';
@@ -32,76 +33,8 @@ export interface CreateOrderResponse {
   isRazorpay?: boolean;
 }
 
-// In-memory order storage fallback for local development and instant tracking preview
+// In-memory runtime order storage when service-role persistence is offline (no pre-seeded fake demo orders)
 export const localOrdersStore = new Map<string, Order>();
-
-// Pre-seed an example order so the demo tracking page works out-of-the-box
-localOrdersStore.set('AES-2026-98124', {
-  id: 'ord_demo_01',
-  orderNumber: 'AES-2026-98124',
-  userId: null,
-  customerEmail: 'ananya.sharma@example.com',
-  customerPhone: '+91 98710 24500',
-  status: 'SHIPPED',
-  paymentStatus: 'PAID',
-  fulfillmentStatus: 'PROCESSING',
-  currency: 'INR',
-  subtotalAmount: 3499,
-  discountAmount: 0,
-  taxAmount: 533.75,
-  shippingFee: 0,
-  totalAmount: 3499,
-  paymentMethod: 'RAZORPAY',
-  shippingAddress: {
-    id: 'addr_demo',
-    fullName: 'Ananya Sharma',
-    mobile: '9871024500',
-    houseNumber: '42-B, Magnolia Court',
-    street: 'Golf Course Road, DLF Phase 5',
-    city: 'Gurugram',
-    state: 'Haryana',
-    pincode: '122002',
-    addressType: 'home',
-    isDefaultShipping: true,
-    isDefaultBilling: true,
-  },
-  billingAddress: {
-    id: 'addr_demo',
-    fullName: 'Ananya Sharma',
-    mobile: '9871024500',
-    houseNumber: '42-B, Magnolia Court',
-    street: 'Golf Course Road, DLF Phase 5',
-    city: 'Gurugram',
-    state: 'Haryana',
-    pincode: '122002',
-    addressType: 'home',
-    isDefaultShipping: true,
-    isDefaultBilling: true,
-  },
-  items: [
-    {
-      id: 'item_demo_01',
-      productId: 'a0000001-0000-0000-0000-000000000001',
-      productName: 'Solace Sculptural Ceramic Vase',
-      variantName: 'Ivory Stoneware',
-      sku: 'AES-VASE-01',
-      unitPrice: 3499,
-      quantity: 1,
-      totalPrice: 3499,
-      imageUrl:
-        'https://images.unsplash.com/photo-1616046229478-9901c5536a45?auto=format&fit=crop&w=1000&q=80',
-    },
-  ],
-  shipment: {
-    courierName: 'Blue Dart Air Express',
-    awbCode: 'BLUEDART-8829104',
-    status: 'In Transit - Out for Delivery Today',
-    trackingUrl: 'https://shiprocket.co/tracking/BLUEDART-8829104',
-    estimatedDelivery: 'Tomorrow by 2:00 PM',
-  },
-  createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-  updatedAt: new Date().toISOString(),
-});
 
 /**
  * Creates an order with strict server-authoritative pricing and inventory check
@@ -172,6 +105,19 @@ export async function createOrder(
         productData.product_images?.[0]?.image_url ||
         'https://images.unsplash.com/photo-1616046229478-9901c5536a45?auto=format&fit=crop&w=1000&q=80';
 
+      const specGst = Array.isArray(productData.specifications)
+        ? productData.specifications.find((s: any) => s?.label === 'GST Rate')?.value
+        : undefined;
+      const parsedSpecGst = specGst ? Number(String(specGst).replace(/[^0-9.]/g, '')) : NaN;
+      const itemGstRate =
+        productData.gst_rate !== undefined && productData.gst_rate !== null
+          ? Number(productData.gst_rate)
+          : productData.gstRate !== undefined && productData.gstRate !== null
+            ? Number(productData.gstRate)
+            : !Number.isNaN(parsedSpecGst)
+              ? parsedSpecGst
+              : DEFAULT_GST_RATE;
+
       resolvedCartItems.push({
         id: `cart_item_${item.productId}_${item.variantId || 'base'}`,
         productId: item.productId,
@@ -180,6 +126,7 @@ export async function createOrder(
         variantName: variantData?.name || variantData?.variantValue || null,
         sku: variantData?.sku || productData.sku,
         unitPrice,
+        gstRate: itemGstRate,
         quantity: item.quantity,
         imageUrl: primaryImg,
         maxStock: 25,
@@ -205,8 +152,12 @@ export async function createOrder(
       couponObj = couponValidation.coupon;
     }
 
-    // 3. Compute Server-Authoritative Pricing Breakdown
-    const pricing = calculateCartPricing(resolvedCartItems, couponObj);
+    // 3. Compute Server-Authoritative Pricing & Shipping Threshold Breakdown
+    const storeSettings = await getStorePublicSettings();
+    const pricing = calculateCartPricing(resolvedCartItems, couponObj, {
+      freeShippingThreshold: storeSettings.freeShippingThreshold,
+      standardShippingFee: storeSettings.standardShippingFee,
+    });
 
     // 4. Reserve stock atomically
     const referenceId = `ref_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -224,19 +175,31 @@ export async function createOrder(
     const orderNumber = `AES-${dateStr}-${randomSuffix}`;
     const orderId = `ord_${Date.now()}_${randomSuffix}`;
 
-    // 6. Build Order & OrderItems
-    const orderItems: OrderItem[] = resolvedCartItems.map((ci) => ({
-      id: `oi_${ci.productId}_${Date.now()}`,
-      productId: ci.productId,
-      variantId: ci.variantId,
-      productName: ci.productName,
-      variantName: ci.variantName,
-      sku: ci.sku,
-      unitPrice: ci.unitPrice,
-      quantity: ci.quantity,
-      totalPrice: ci.unitPrice * ci.quantity,
-      imageUrl: ci.imageUrl,
-    }));
+    // 6. Build Order & OrderItems with preserved per-item GST rates
+    const discountRatio =
+      pricing.subtotal > 0
+        ? Math.max(0, pricing.subtotal - pricing.discount) / pricing.subtotal
+        : 1;
+
+    const orderItems: OrderItem[] = resolvedCartItems.map((ci) => {
+      const lineTotal = ci.unitPrice * ci.quantity;
+      const itemGst = ci.gstRate ?? DEFAULT_GST_RATE;
+      const itemTax = calculateItemInclusiveTax(lineTotal * discountRatio, itemGst);
+      return {
+        id: `oi_${ci.productId}_${Date.now()}`,
+        productId: ci.productId,
+        variantId: ci.variantId,
+        productName: ci.productName,
+        variantName: ci.variantName,
+        sku: ci.sku,
+        unitPrice: ci.unitPrice,
+        gstRate: itemGst,
+        taxAmount: itemTax,
+        quantity: ci.quantity,
+        totalPrice: lineTotal,
+        imageUrl: ci.imageUrl,
+      };
+    });
 
     const newOrder: Order = {
       id: orderId,
@@ -287,9 +250,8 @@ export async function createOrder(
             shipping_fee: newOrder.shippingFee,
             total_amount: newOrder.totalAmount,
             payment_method: newOrder.paymentMethod,
-            shipping_address: newOrder.shippingAddress,
-            billing_address: newOrder.billingAddress,
-            coupon_code: newOrder.couponCode,
+            shipping_address_snapshot: newOrder.shippingAddress,
+            billing_address_snapshot: newOrder.billingAddress,
             notes: newOrder.notes,
           })
           .select('id')
@@ -300,7 +262,7 @@ export async function createOrder(
           newOrder.id = dbOrderId;
           localOrdersStore.set(dbOrderId, newOrder);
 
-          // Insert order items
+          // Insert order items (including per-item GST snapshot; retry cleanly without GST cols if DB migration pending)
           const itemRows = orderItems.map((oi) => ({
             order_id: dbOrderId,
             product_id: oi.productId,
@@ -309,12 +271,30 @@ export async function createOrder(
             variant_name: oi.variantName || null,
             sku: oi.sku,
             unit_price: oi.unitPrice,
+            gst_rate: oi.gstRate ?? DEFAULT_GST_RATE,
+            tax_amount: oi.taxAmount ?? 0,
             quantity: oi.quantity,
             total_price: oi.totalPrice,
             image_url: oi.imageUrl,
           }));
 
-          await admin.from('order_items').insert(itemRows);
+          const { error: itemsErr } = await admin.from('order_items').insert(itemRows);
+          if (itemsErr && itemsErr.message?.includes('gst_rate')) {
+            await admin.from('order_items').insert(
+              orderItems.map((oi) => ({
+                order_id: dbOrderId,
+                product_id: oi.productId,
+                variant_id: oi.variantId || null,
+                product_name: oi.productName,
+                variant_name: oi.variantName || null,
+                sku: oi.sku,
+                unit_price: oi.unitPrice,
+                quantity: oi.quantity,
+                total_price: oi.totalPrice,
+                image_url: oi.imageUrl,
+              }))
+            );
+          }
 
           // If COD, commit stock and log redemption
           if (req.paymentMethod === 'COD') {
@@ -388,8 +368,8 @@ export async function getOrderByNumber(orderNumber: string): Promise<Order | nul
           shippingFee: Number(data.shipping_fee),
           totalAmount: Number(data.total_amount),
           paymentMethod: data.payment_method,
-          shippingAddress: data.shipping_address,
-          billingAddress: data.billing_address,
+          shippingAddress: data.shipping_address_snapshot || data.shipping_address,
+          billingAddress: data.billing_address_snapshot || data.billing_address,
           items: (data.order_items || []).map((it: any) => ({
             id: it.id,
             productId: it.product_id,
@@ -398,6 +378,8 @@ export async function getOrderByNumber(orderNumber: string): Promise<Order | nul
             variantName: it.variant_name,
             sku: it.sku,
             unitPrice: Number(it.unit_price),
+            gstRate: it.gst_rate !== undefined && it.gst_rate !== null ? Number(it.gst_rate) : undefined,
+            taxAmount: it.tax_amount !== undefined && it.tax_amount !== null ? Number(it.tax_amount) : undefined,
             quantity: it.quantity,
             totalPrice: Number(it.total_price),
             imageUrl: it.image_url,

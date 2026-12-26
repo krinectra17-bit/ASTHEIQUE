@@ -171,39 +171,25 @@ export default function ContactPage() {
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-white border border-aesthique-beige/80 rounded-2xl p-6 sm:p-7 space-y-5 shadow-card text-xs">
             <h3 className="font-editorial text-base font-bold text-aesthique-espresso border-b border-aesthique-beige/80 pb-3">
-              Direct Channels
+              Customer Care & Channels
             </h3>
 
             <div className="space-y-4 text-aesthique-espresso/80">
               <div className="flex items-start gap-3">
                 <div className="w-8 h-8 rounded-full bg-aesthique-ivory flex items-center justify-center flex-shrink-0 text-aesthique-copper">
-                  <Mail className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="font-semibold text-aesthique-espresso block">Email Concierge</span>
-                  <span className="text-aesthique-espresso/90">concierge@aesthique.com</span>
-                  <p className="text-[10px] text-aesthique-espresso/60">Response within 24 business hours</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-aesthique-ivory flex items-center justify-center flex-shrink-0 text-aesthique-copper">
                   <Phone className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="font-semibold text-aesthique-espresso block">Telephone & WhatsApp</span>
-                  <span className="text-aesthique-espresso/90">+91 98710 24500</span>
-                  <p className="text-[10px] text-aesthique-espresso/60">Mon &ndash; Sat, 10:00 AM &ndash; 7:00 PM IST</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-aesthique-ivory flex items-center justify-center flex-shrink-0 text-aesthique-copper">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="font-semibold text-aesthique-espresso block">Studio Headquarters</span>
-                  <span className="text-aesthique-espresso/90">AESTHIQUE Lifestyle Studio, Vasant Vihar, New Delhi &ndash; 110057, India</span>
+                  <span className="font-semibold text-aesthique-espresso block">Customer Care Number</span>
+                  <a
+                    href="tel:7852030852"
+                    className="text-sm font-bold text-[#B97852] hover:text-[#30251F] underline underline-offset-2"
+                  >
+                    7852030852
+                  </a>
+                  <p className="text-[10px] text-aesthique-espresso/60 mt-0.5">
+                    Tap to call or message on WhatsApp • Mon &ndash; Sat, 10:00 AM &ndash; 7:00 PM IST
+                  </p>
                 </div>
               </div>
 
@@ -212,8 +198,10 @@ export default function ContactPage() {
                   <Clock className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="font-semibold text-aesthique-espresso block">Dispatch Hours</span>
-                  <span className="text-aesthique-espresso/90">Orders dispatched daily at 2:00 PM IST (excluding Sundays & National Holidays).</span>
+                  <span className="font-semibold text-aesthique-espresso block">Dispatch & Order Support</span>
+                  <span className="text-aesthique-espresso/90">
+                    Orders ship within 24&ndash;48 business hours. Free delivery unlocked on all orders above ₹999.
+                  </span>
                 </div>
               </div>
             </div>

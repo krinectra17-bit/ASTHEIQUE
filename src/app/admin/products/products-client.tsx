@@ -3,7 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Product } from '@/types';
-import { AdminCategory, createAdminProduct, toggleProductActive } from '../actions';
+import {
+  AdminCategory,
+  createAdminProduct,
+  updateAdminProduct,
+  deleteAdminProduct,
+  toggleProductActive,
+} from '../actions';
 import { formatPrice } from '@/lib/utils';
 import { uploadAdminProductImage } from '@/lib/utils/image-upload';
 import {
@@ -18,6 +24,10 @@ import {
   AlertCircle,
   CheckCircle2,
   Trash2,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
+  Package,
 } from 'lucide-react';
 
 interface ProductsClientProps {
@@ -31,18 +41,7 @@ interface DraftMediaItem {
   hasError?: boolean;
 }
 
-const DEFAULT_COLLECTION_OPTIONS: Array<{ slug: string; name: string }> = [
-  { slug: 'home-and-living', name: 'Home & Living' },
-  { slug: 'kitchen-essentials', name: 'Kitchen Essentials' },
-  { slug: 'home-decor', name: 'Home Decor' },
-  { slug: 'personal-care', name: 'Personal Care' },
-  { slug: 'beauty-and-wellness', name: 'Beauty & Wellness' },
-  { slug: 'lifestyle-accessories', name: 'Lifestyle Accessories' },
-  { slug: 'storage-and-organisation', name: 'Storage & Organisation' },
-  { slug: 'daily-essentials', name: 'Daily Essentials' },
-  { slug: 'travel-essentials', name: 'Travel Essentials' },
-  { slug: 'gifts-and-collections', name: 'Gifts & Collections' },
-];
+const PRESET_GST_RATES = [0, 5, 12, 18, 28];
 
 function isValidImageSource(value: string): boolean {
   const trimmed = value.trim();
@@ -56,40 +55,63 @@ function isValidImageSource(value: string): boolean {
   }
 }
 
+function validateRemoteImageLoads(src: string): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    const timer = setTimeout(() => resolve(true), 4000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    img.src = src;
+  });
+}
+
 export function ProductsClient({ initialProducts, categories = [] }: ProductsClientProps) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pageBanner, setPageBanner] = useState<{
-    tone: 'success' | 'warning';
+    tone: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
 
-  // Dual image input state: Direct Gallery Upload + Image URL
+  // Dual image state
   const [photoInputMode, setPhotoInputMode] = useState<'gallery' | 'url'>('gallery');
   const [mediaItems, setMediaItems] = useState<DraftMediaItem[]>([]);
   const [urlDraft, setUrlDraft] = useState('');
-  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  const [isValidatingUrl, setIsValidatingUrl] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
-  const collectionOptions =
-    categories.length > 0
-      ? categories.map((c) => ({ slug: c.slug, name: c.name }))
-      : DEFAULT_COLLECTION_OPTIONS;
+  const collectionOptions = categories.map((c) => ({ slug: c.slug, name: c.name }));
 
   const [formData, setFormData] = useState({
     name: '',
-    categorySlug: collectionOptions[0]?.slug || 'home-decor',
-    regularPrice: 1999,
+    categorySlug: collectionOptions[0]?.slug || '',
+    regularPrice: 999,
     salePrice: '',
+    gstRate: 18,
     sku: '',
     shortDescription: '',
     fullDescription: '',
     stockQuantity: 25,
+    isFeatured: true,
+    isBestseller: false,
+    isNewArrival: true,
   });
 
   useEffect(() => {
@@ -120,56 +142,96 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     );
   });
 
-  const resetModalForm = () => {
+  const openCreateModal = () => {
+    setEditingProduct(null);
     setFormData({
       name: '',
-      categorySlug: collectionOptions[0]?.slug || 'home-decor',
-      regularPrice: 1999,
+      categorySlug: collectionOptions[0]?.slug || '',
+      regularPrice: 999,
       salePrice: '',
+      gstRate: 18,
       sku: '',
       shortDescription: '',
       fullDescription: '',
       stockQuantity: 25,
+      isFeatured: true,
+      isBestseller: false,
+      isNewArrival: true,
     });
     setMediaItems([]);
     setUrlDraft('');
     setFormError(null);
     setUploadNotice(null);
     setPhotoInputMode('gallery');
+    setIsModalOpen(true);
   };
 
-  const openCreateModal = () => {
-    resetModalForm();
+  const openEditModal = (product: Product) => {
+    setEditingProduct(product);
+    setFormData({
+      name: product.name,
+      categorySlug: product.categorySlug || collectionOptions[0]?.slug || '',
+      regularPrice: product.regularPrice,
+      salePrice: product.salePrice !== null && product.salePrice !== undefined ? String(product.salePrice) : '',
+      gstRate: product.gstRate ?? 18,
+      sku: product.sku,
+      shortDescription: product.shortDescription || '',
+      fullDescription: product.fullDescription || '',
+      stockQuantity: product.stockQuantity ?? 0,
+      isFeatured: product.isFeatured,
+      isBestseller: product.isBestseller,
+      isNewArrival: product.isNewArrival,
+    });
+
+    const uniqueImgs = Array.from(
+      new Set([product.primaryImage, ...(product.galleryImages || [])].filter(Boolean))
+    );
+    setMediaItems(
+      uniqueImgs.map((u) => ({
+        url: u,
+        source: u.includes('supabase.co/storage') || u.startsWith('data:image/') ? 'gallery' : 'url',
+      }))
+    );
+    setUrlDraft('');
+    setFormError(null);
+    setUploadNotice(null);
+    setPhotoInputMode('gallery');
     setIsModalOpen(true);
   };
 
   const handleToggleActive = async (productId: string, currentStatus: boolean) => {
     const nextStatus = !currentStatus;
+    const res = await toggleProductActive(productId, nextStatus);
+    if (!res.success) {
+      setPageBanner({ tone: 'error', text: res.error || 'Failed to update product visibility.' });
+      return;
+    }
     setProducts((prev) =>
       prev.map((p) => (p.id === productId ? { ...p, isActive: nextStatus } : p))
     );
-    await toggleProductActive(productId, nextStatus);
   };
 
   const processSelectedFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setFormError(null);
-    setIsUploadingPhotos(true);
+    const files = Array.from(fileList);
+    setUploadProgress({ done: 0, total: files.length });
 
     try {
-      const files = Array.from(fileList);
       const uploaded: DraftMediaItem[] = [];
       let fallbackWarning: string | null = null;
 
-      for (const file of files) {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
         if (!file.type.startsWith('image/')) {
           throw new Error(`"${file.name}" is not a supported image file.`);
         }
-        const res = await uploadAdminProductImage(file);
+        const res = await uploadAdminProductImage(file, 'products');
         uploaded.push({ url: res.url, source: 'gallery' });
         if (res.warning) {
           fallbackWarning = res.warning;
         }
+        setUploadProgress({ done: i + 1, total: files.length });
       }
 
       setMediaItems((prev) => {
@@ -184,14 +246,14 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     } catch (err: any) {
       setFormError(err?.message || 'Failed to upload photo from gallery.');
     } finally {
-      setIsUploadingPhotos(false);
+      setUploadProgress(null);
       if (galleryInputRef.current) {
         galleryInputRef.current.value = '';
       }
     }
   };
 
-  const handleAddImageUrl = () => {
+  const handleAddImageUrl = async () => {
     const trimmed = urlDraft.trim();
     if (!trimmed) {
       setFormError('Please paste an image URL first.');
@@ -203,11 +265,33 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     }
 
     setFormError(null);
+    setIsValidatingUrl(true);
+    try {
+      const loads = await validateRemoteImageLoads(trimmed);
+      if (!loads) {
+        setFormError('Could not load an image from that URL. Check that it points directly to an accessible image.');
+        return;
+      }
+
+      setMediaItems((prev) => {
+        if (prev.some((m) => m.url === trimmed)) return prev;
+        return [...prev, { url: trimmed, source: 'url' }];
+      });
+      setUrlDraft('');
+    } finally {
+      setIsValidatingUrl(false);
+    }
+  };
+
+  const handleMoveMedia = (idx: number, direction: -1 | 1) => {
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= mediaItems.length) return;
     setMediaItems((prev) => {
-      if (prev.some((m) => m.url === trimmed)) return prev;
-      return [...prev, { url: trimmed, source: 'url' }];
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, item);
+      return copy;
     });
-    setUrlDraft('');
   };
 
   const handleSetPrimaryMedia = (idx: number) => {
@@ -223,7 +307,7 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     setMediaItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleCreateProduct = async (e: React.FormEvent) => {
+  const handleSubmitProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -231,13 +315,16 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
       setFormError('Please enter a valid product name and SKU code.');
       return;
     }
+    if (!formData.categorySlug) {
+      setFormError('Please select a category (create one in Categories first if empty).');
+      return;
+    }
 
-    // If admin typed an image URL without pressing "Add URL", include it automatically
     const pendingDraftUrl = urlDraft.trim();
     const resolvedMedia = [...mediaItems];
     if (pendingDraftUrl) {
       if (!isValidImageSource(pendingDraftUrl)) {
-        setFormError('The pasted Image URL is invalid. Use https://... or remove it.');
+        setFormError('The pasted Image URL is invalid. Use https://... or clear it.');
         return;
       }
       if (!resolvedMedia.some((m) => m.url === pendingDraftUrl)) {
@@ -246,16 +333,24 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
     }
 
     if (resolvedMedia.length === 0) {
-      setFormError(
-        'Please upload at least one product photo from your gallery or add an Image URL.'
-      );
+      setFormError('Please upload at least one product photo or add an Image URL.');
       return;
     }
 
     const regularPrice = Number(formData.regularPrice);
-    const salePrice = formData.salePrice ? Number(formData.salePrice) : null;
-    if (salePrice !== null && salePrice > regularPrice) {
+    const salePrice = formData.salePrice.trim() ? Number(formData.salePrice) : null;
+    const gstRate = Number(formData.gstRate);
+
+    if (Number.isNaN(regularPrice) || regularPrice < 0) {
+      setFormError('Please enter a valid regular price.');
+      return;
+    }
+    if (salePrice !== null && (Number.isNaN(salePrice) || salePrice < 0 || salePrice > regularPrice)) {
       setFormError('Sale price cannot exceed the regular price.');
+      return;
+    }
+    if (Number.isNaN(gstRate) || gstRate < 0 || gstRate > 28) {
+      setFormError('GST rate must be between 0% and 28%.');
       return;
     }
 
@@ -263,42 +358,99 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
 
     setIsSubmitting(true);
     try {
-      const res = await createAdminProduct({
-        name: formData.name,
-        categorySlug: formData.categorySlug,
-        regularPrice,
-        salePrice,
-        sku: formData.sku.toUpperCase(),
-        shortDescription: formData.shortDescription,
-        fullDescription: formData.fullDescription,
-        stockQuantity: Number(formData.stockQuantity),
-        imageUrl: orderedUrls[0],
-        galleryImages: orderedUrls,
-      });
+      if (editingProduct) {
+        const res = await updateAdminProduct(editingProduct.id, {
+          name: formData.name,
+          categorySlug: formData.categorySlug,
+          regularPrice,
+          salePrice,
+          gstRate,
+          sku: formData.sku.toUpperCase(),
+          shortDescription: formData.shortDescription,
+          fullDescription: formData.fullDescription,
+          stockQuantity: Number(formData.stockQuantity),
+          galleryImages: orderedUrls,
+          isFeatured: formData.isFeatured,
+          isBestseller: formData.isBestseller,
+          isNewArrival: formData.isNewArrival,
+          isActive: editingProduct.isActive,
+        });
 
-      if (!res.success) {
-        throw new Error(res.error || 'Failed to create product.');
-      }
+        if (!res.success || !res.product) {
+          throw new Error(res.error || 'Failed to update product.');
+        }
 
-      if (res.product) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === editingProduct.id ? res.product! : p))
+        );
+        setPageBanner({
+          tone: 'success',
+          text: `"${res.product.name}" updated cleanly (GST ${gstRate}%, ${orderedUrls.length} photo${orderedUrls.length > 1 ? 's' : ''}).`,
+        });
+      } else {
+        const res = await createAdminProduct({
+          name: formData.name,
+          categorySlug: formData.categorySlug,
+          regularPrice,
+          salePrice,
+          gstRate,
+          sku: formData.sku.toUpperCase(),
+          shortDescription: formData.shortDescription,
+          fullDescription: formData.fullDescription,
+          stockQuantity: Number(formData.stockQuantity),
+          imageUrl: orderedUrls[0],
+          galleryImages: orderedUrls,
+          isFeatured: formData.isFeatured,
+          isBestseller: formData.isBestseller,
+          isNewArrival: formData.isNewArrival,
+        });
+
+        if (!res.success || !res.product) {
+          throw new Error(res.error || 'Failed to create product.');
+        }
+
         setProducts((prev) => [res.product!, ...prev]);
+        setPageBanner({
+          tone: 'success',
+          text: `"${res.product.name}" published with ${orderedUrls.length} photo${orderedUrls.length > 1 ? 's' : ''} and ${gstRate}% GST.`,
+        });
       }
-
-      setPageBanner(
-        res.persisted === false && res.warning
-          ? { tone: 'warning', text: `${formData.name.trim()} added (${res.warning})` }
-          : {
-              tone: 'success',
-              text: `"${formData.name.trim()}" published with ${orderedUrls.length} photo${orderedUrls.length > 1 ? 's' : ''}.`,
-            }
-      );
 
       setIsModalOpen(false);
-      resetModalForm();
     } catch (err: any) {
-      setFormError(err.message || 'Error creating product.');
+      setFormError(err.message || 'Error saving product.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const confirmDeleteProduct = async () => {
+    if (!deletingProduct) return;
+    setIsDeleting(true);
+    setPageBanner(null);
+
+    try {
+      const res = await deleteAdminProduct(deletingProduct.id);
+      if (!res.success) {
+        setPageBanner({ tone: 'error', text: res.error || 'Failed to remove product.' });
+      } else if (res.archived) {
+        setProducts((prev) =>
+          prev.map((p) => (p.id === deletingProduct.id ? { ...p, isActive: false } : p))
+        );
+        setPageBanner({
+          tone: 'warning',
+          text: res.message || `Archived "${deletingProduct.name}" to protect order history.`,
+        });
+      } else {
+        setProducts((prev) => prev.filter((p) => p.id !== deletingProduct.id));
+        setPageBanner({
+          tone: 'success',
+          text: res.message || `"${deletingProduct.name}" deleted cleanly.`,
+        });
+      }
+      setDeletingProduct(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -307,37 +459,34 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
       {pageBanner && (
         <div
           className={`p-3.5 border text-xs flex items-center justify-between gap-3 rounded-sm ${
-            pageBanner.tone === 'warning'
-              ? 'bg-amber-50 border-amber-200 text-amber-900'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            pageBanner.tone === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : pageBanner.tone === 'warning'
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
           }`}
         >
           <div className="flex items-center gap-2">
-            {pageBanner.tone === 'warning' ? (
-              <AlertCircle className="w-4 h-4 text-amber-700 flex-shrink-0" />
-            ) : (
+            {pageBanner.tone === 'success' ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-amber-700 flex-shrink-0" />
             )}
             <span>{pageBanner.text}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setPageBanner(null)}
-            className="p-1 opacity-70 hover:opacity-100"
-            aria-label="Dismiss status message"
-          >
+          <button type="button" onClick={() => setPageBanner(null)} className="p-1 opacity-70 hover:opacity-100">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Search & Actions Bar */}
+      {/* Search & Add Header */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 border border-aesthique-beige shadow-sm">
         <div className="relative flex-1 max-w-md">
           <Search className="w-3.5 h-3.5 text-aesthique-espresso/40 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search products by title, SKU or collection..."
+            placeholder="Search products by title, SKU or category..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-aesthique-ivory/60 border border-aesthique-beige pl-9 pr-4 py-2 text-base sm:text-xs text-aesthique-espresso placeholder:text-aesthique-espresso/40 focus:outline-none focus:border-aesthique-gold"
@@ -356,101 +505,119 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
 
       {/* Products Table */}
       <div className="bg-white border border-aesthique-beige shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-aesthique-ivory/60 text-aesthique-espresso/70 uppercase tracking-wider text-[10px] font-semibold border-b border-aesthique-beige">
-              <tr>
-                <th className="py-3 px-6">Product</th>
-                <th className="py-3 px-6">SKU</th>
-                <th className="py-3 px-6">Collection</th>
-                <th className="py-3 px-6">Price</th>
-                <th className="py-3 px-6">Inventory</th>
-                <th className="py-3 px-6">Status</th>
-                <th className="py-3 px-6 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-aesthique-beige/50">
-              {filteredProducts.map((p) => (
-                <tr key={p.id} className="hover:bg-aesthique-ivory/30 transition-colors">
-                  <td className="py-4 px-6">
-                    <div className="flex items-center gap-3">
-                      <div className="relative w-11 h-11 rounded bg-aesthique-ivory border border-aesthique-beige flex-shrink-0 overflow-hidden">
-                        <Image
-                          src={p.primaryImage}
-                          alt={p.name}
-                          fill
-                          className="object-cover"
-                          unoptimized={!p.primaryImage.startsWith('/') && !p.primaryImage.includes('unsplash.com') && !p.primaryImage.includes('supabase.co')}
-                        />
-                        {p.galleryImages && p.galleryImages.length > 1 && (
-                          <span className="absolute bottom-0.5 right-0.5 bg-black/70 text-white text-[9px] font-bold px-1 rounded-sm">
-                            +{p.galleryImages.length - 1}
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="font-semibold text-aesthique-espresso block line-clamp-1">
+        {filteredProducts.length === 0 ? (
+          <div className="p-12 text-center text-xs text-aesthique-espresso/60 space-y-1">
+            <Package className="w-7 h-7 mx-auto text-aesthique-copper/50 mb-2" />
+            <p className="font-semibold text-aesthique-espresso">No products in catalog yet</p>
+            <p className="text-[11px]">Click &ldquo;Add New Product&rdquo; above to add items from your gallery or URLs.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-aesthique-ivory/60 text-aesthique-espresso/70 uppercase tracking-wider text-[10px] font-semibold border-b border-aesthique-beige">
+                <tr>
+                  <th className="py-3 px-5">Product</th>
+                  <th className="py-3 px-4">SKU</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">Price</th>
+                  <th className="py-3 px-4">GST Rate</th>
+                  <th className="py-3 px-4">Stock</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-aesthique-beige/50">
+                {filteredProducts.map((p) => (
+                  <tr key={p.id} className="hover:bg-aesthique-ivory/30 transition-colors">
+                    <td className="py-4 px-5">
+                      <div className="flex items-center gap-3">
+                        <div className="relative w-11 h-11 rounded bg-aesthique-ivory border border-aesthique-beige flex-shrink-0 overflow-hidden">
+                          <Image
+                            src={p.primaryImage}
+                            alt={p.name}
+                            fill
+                            className="object-cover"
+                            unoptimized
+                          />
+                          {p.galleryImages && p.galleryImages.length > 1 && (
+                            <span className="absolute bottom-0.5 right-0.5 bg-black/70 text-white text-[9px] font-bold px-1 rounded-sm">
+                              +{p.galleryImages.length - 1}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-semibold text-aesthique-espresso block line-clamp-1 max-w-[200px]">
                           {p.name}
                         </span>
-                        <span className="text-[10px] text-aesthique-copper block font-medium">
-                          {p.categoryName}
-                        </span>
                       </div>
-                    </div>
-                  </td>
-                  <td className="py-4 px-6 font-mono font-medium text-aesthique-espresso/80">
-                    {p.sku}
-                  </td>
-                  <td className="py-4 px-6 capitalize text-aesthique-espresso/70">
-                    {p.categorySlug?.replace(/-/g, ' ')}
-                  </td>
-                  <td className="py-4 px-6 font-mono font-bold text-aesthique-espresso">
-                    {formatPrice(p.salePrice ?? p.regularPrice)}
-                    {p.salePrice && (
-                      <span className="block text-[10px] font-normal line-through text-aesthique-espresso/40">
-                        {formatPrice(p.regularPrice)}
+                    </td>
+                    <td className="py-4 px-4 font-mono font-medium text-aesthique-espresso/80">
+                      {p.sku}
+                    </td>
+                    <td className="py-4 px-4 text-aesthique-espresso/80">
+                      {p.categoryName || p.categorySlug?.replace(/-/g, ' ') || '—'}
+                    </td>
+                    <td className="py-4 px-4 font-mono font-bold text-aesthique-espresso">
+                      {formatPrice(p.salePrice ?? p.regularPrice)}
+                      {p.salePrice && (
+                        <span className="block text-[10px] font-normal line-through text-aesthique-espresso/40">
+                          {formatPrice(p.regularPrice)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-4 px-4 font-mono font-semibold text-aesthique-copper">
+                      {p.gstRate ?? 18}% GST
+                    </td>
+                    <td className="py-4 px-4">
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold ${
+                          p.stockQuantity <= 5 ? 'text-amber-700' : 'text-emerald-800'
+                        }`}
+                      >
+                        {p.stockQuantity} in stock
                       </span>
-                    )}
-                  </td>
-                  <td className="py-4 px-6">
-                    <span
-                      className={`inline-flex items-center gap-1 font-bold ${
-                        p.stockQuantity <= 5 ? 'text-amber-700' : 'text-emerald-800'
-                      }`}
-                    >
-                      {p.stockQuantity} in stock
-                    </span>
-                  </td>
-                  <td className="py-4 px-6">
-                    <span
-                      className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                        p.isActive
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-rose-100 text-rose-800'
-                      }`}
-                    >
-                      {p.isActive ? 'Active' : 'Archived'}
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(p.id, p.isActive)}
-                      className={`text-xs uppercase tracking-wider font-semibold hover:underline ${
-                        p.isActive ? 'text-rose-700' : 'text-emerald-700'
-                      }`}
-                    >
-                      {p.isActive ? 'Deactivate' : 'Publish'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleActive(p.id, p.isActive)}
+                        className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                          p.isActive
+                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                            : 'bg-rose-100 text-rose-800 hover:bg-rose-200'
+                        }`}
+                      >
+                        {p.isActive ? 'Active' : 'Archived'}
+                      </button>
+                    </td>
+                    <td className="py-4 px-5 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(p)}
+                          className="p-1.5 text-aesthique-espresso/70 hover:text-aesthique-copper transition-colors"
+                          title="Edit Product"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingProduct(p)}
+                          className="p-1.5 text-aesthique-espresso/60 hover:text-rose-700 transition-colors"
+                          title="Delete Product"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      {/* Create Product Modal */}
+      {/* Add / Edit Product Modal */}
       {isModalOpen && (
         <div
           className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -464,10 +631,10 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
             <div className="flex items-center justify-between border-b border-aesthique-beige pb-4">
               <div>
                 <h3 className="font-editorial text-xl font-bold text-aesthique-espresso">
-                  Add New Lifestyle Essential
+                  {editingProduct ? `Edit Product — ${editingProduct.name}` : 'Add New Product'}
                 </h3>
                 <p className="text-xs text-aesthique-espresso/60">
-                  Upload photos directly from your gallery or paste image URLs alongside pricing and stock.
+                  Configure product photos (Gallery Upload &amp; URL), category, pricing, stock, and per-product GST.
                 </p>
               </div>
               <button
@@ -487,7 +654,7 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
               </div>
             )}
 
-            <form onSubmit={handleCreateProduct} className="space-y-4 text-xs">
+            <form onSubmit={handleSubmitProduct} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
@@ -496,7 +663,7 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Artisanal Stone Pitcher"
+                    placeholder="e.g. Hello Kitty Ballerina Tutu Plush"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
@@ -510,7 +677,7 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                   <input
                     type="text"
                     required
-                    placeholder="e.g. AES-PITCHER-01"
+                    placeholder="e.g. AES-GFT-015"
                     value={formData.sku}
                     onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
                     className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold uppercase font-mono"
@@ -521,18 +688,23 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <div className="space-y-1 sm:col-span-2">
                   <label className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
-                    Collection *
+                    Category *
                   </label>
                   <select
+                    required
                     value={formData.categorySlug}
                     onChange={(e) => setFormData({ ...formData, categorySlug: e.target.value })}
                     className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
                   >
-                    {collectionOptions.map((cat) => (
-                      <option key={cat.slug} value={cat.slug}>
-                        {cat.name}
-                      </option>
-                    ))}
+                    {collectionOptions.length === 0 ? (
+                      <option value="">No categories yet — create in Categories</option>
+                    ) : (
+                      collectionOptions.map((cat) => (
+                        <option key={cat.slug} value={cat.slug}>
+                          {cat.name}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -543,11 +715,9 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                   <input
                     type="number"
                     required
-                    min={1}
+                    min={0}
                     value={formData.regularPrice}
-                    onChange={(e) =>
-                      setFormData({ ...formData, regularPrice: Number(e.target.value) })
-                    }
+                    onChange={(e) => setFormData({ ...formData, regularPrice: Number(e.target.value) })}
                     className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold font-mono"
                   />
                 </div>
@@ -561,37 +731,101 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                     required
                     min={0}
                     value={formData.stockQuantity}
-                    onChange={(e) =>
-                      setFormData({ ...formData, stockQuantity: Number(e.target.value) })
-                    }
+                    onChange={(e) => setFormData({ ...formData, stockQuantity: Number(e.target.value) })}
                     className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold font-mono"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1 max-w-xs">
-                <label className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
-                  Sale Price (₹, Optional)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="Leave blank if no discount"
-                  value={formData.salePrice}
-                  onChange={(e) => setFormData({ ...formData, salePrice: e.target.value })}
-                  className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold font-mono"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
+                    Sale Price (₹, Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Leave blank if no discount"
+                    value={formData.salePrice}
+                    onChange={(e) => setFormData({ ...formData, salePrice: e.target.value })}
+                    className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold font-mono"
+                  />
+                </div>
+
+                {/* Product-Wise GST Rate Selector & Editable Input */}
+                <div className="space-y-1.5">
+                  <label className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
+                    Product GST Rate (% Inclusive) *
+                  </label>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {PRESET_GST_RATES.map((rate) => (
+                      <button
+                        key={rate}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, gstRate: rate })}
+                        className={`px-2.5 py-1.5 text-[11px] font-mono font-bold border transition-colors ${
+                          formData.gstRate === rate
+                            ? 'bg-aesthique-espresso text-white border-aesthique-espresso'
+                            : 'bg-aesthique-ivory text-aesthique-espresso border-aesthique-beige hover:border-aesthique-gold'
+                        }`}
+                      >
+                        {rate}%
+                      </button>
+                    ))}
+                    <input
+                      type="number"
+                      min={0}
+                      max={28}
+                      step="0.5"
+                      value={formData.gstRate}
+                      onChange={(e) => setFormData({ ...formData, gstRate: Number(e.target.value) })}
+                      aria-label="Custom GST Percentage"
+                      className="w-16 bg-white border border-aesthique-beige p-1.5 text-xs font-mono text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
+                    />
+                  </div>
+                </div>
               </div>
 
-              {/* Dual Product Media Section: Gallery Upload OR Image URL */}
+              {/* Merchandising Visibility Flags */}
+              <div className="flex flex-wrap gap-4 pt-1">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.isFeatured}
+                    onChange={(e) => setFormData({ ...formData, isFeatured: e.target.checked })}
+                    className="accent-aesthique-espresso"
+                  />
+                  <span className="font-medium text-aesthique-espresso">Featured</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.isBestseller}
+                    onChange={(e) => setFormData({ ...formData, isBestseller: e.target.checked })}
+                    className="accent-aesthique-espresso"
+                  />
+                  <span className="font-medium text-aesthique-espresso">Best Seller</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.isNewArrival}
+                    onChange={(e) => setFormData({ ...formData, isNewArrival: e.target.checked })}
+                    className="accent-aesthique-espresso"
+                  />
+                  <span className="font-medium text-aesthique-espresso">New Arrival</span>
+                </label>
+              </div>
+
+              {/* Dual Product Media Section: Option A (Gallery Upload) + Option B (Image URL) */}
               <div className="space-y-3 border border-aesthique-beige bg-aesthique-ivory/40 p-4 rounded-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <label className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
-                      Product Photos (Gallery Upload or Image URL) *
+                      Product Photos (Device Gallery &amp; Image URL) *
                     </label>
                     <p className="text-[11px] text-aesthique-espresso/60 mt-0.5">
-                      Add one or multiple photos from your device gallery, or paste URLs. First photo is primary.
+                      Mix uploaded gallery photos and direct URLs in the same gallery. Reorder or pick primary photo below.
                     </p>
                   </div>
                   <span className="text-[10px] font-mono uppercase tracking-wider bg-white border border-aesthique-beige px-2 py-0.5 text-aesthique-espresso/70">
@@ -599,7 +833,7 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                   </span>
                 </div>
 
-                {/* Mode Switcher Tabs */}
+                {/* Tabs */}
                 <div className="grid grid-cols-2 gap-2 bg-white p-1 border border-aesthique-beige">
                   <button
                     type="button"
@@ -611,7 +845,7 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                     }`}
                   >
                     <Upload className="w-3.5 h-3.5 text-aesthique-gold" />
-                    <span>Upload from Gallery</span>
+                    <span>Upload from Device</span>
                   </button>
 
                   <button
@@ -624,12 +858,11 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                     }`}
                   >
                     <Link2 className="w-3.5 h-3.5 text-aesthique-gold" />
-                    <span>Add via Image URL</span>
+                    <span>Image URL</span>
                   </button>
                 </div>
 
-                {/* Mode 1: Direct Device / Phone Gallery Upload */}
-                {photoInputMode === 'gallery' && (
+                {photoInputMode === 'gallery' ? (
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -653,41 +886,44 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
                       multiple
-                      disabled={isUploadingPhotos}
+                      disabled={Boolean(uploadProgress)}
                       onChange={(e) => void processSelectedFiles(e.target.files)}
                       className="sr-only"
                     />
                     <div className="mx-auto w-10 h-10 rounded-full bg-aesthique-ivory border border-aesthique-beige flex items-center justify-center text-aesthique-copper">
-                      {isUploadingPhotos ? (
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                      ) : (
-                        <ImagePlus className="w-5 h-5" />
-                      )}
+                      {uploadProgress ? <Loader2 className="w-5 h-5 animate-spin" /> : <ImagePlus className="w-5 h-5" />}
                     </div>
                     <div className="space-y-1">
                       <p className="font-semibold text-aesthique-espresso text-xs">
-                        {isUploadingPhotos
-                          ? 'Optimizing & uploading selected photos...'
-                          : 'Choose photos directly from phone or computer gallery'}
+                        {uploadProgress
+                          ? `Uploading ${uploadProgress.done} of ${uploadProgress.total} photo(s)...`
+                          : 'Choose one or more photos from phone or computer gallery'}
                       </p>
                       <p className="text-[11px] text-aesthique-espresso/60">
-                        JPG, PNG, WebP or AVIF • Multiple photos supported • Auto-optimized for fast storefront loading
+                        Supports JPG, PNG, WebP, AVIF, GIF up to 5MB each
                       </p>
                     </div>
+                    {uploadProgress && (
+                      <div className="max-w-xs mx-auto w-full bg-aesthique-beige h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className="bg-aesthique-gold h-full transition-all"
+                          style={{
+                            width: `${Math.round((uploadProgress.done / uploadProgress.total) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    )}
                     <label
                       htmlFor="product-gallery-upload"
                       className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] bg-aesthique-espresso text-aesthique-ivory text-xs uppercase tracking-wider font-semibold cursor-pointer hover:bg-black transition-colors ${
-                        isUploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                        uploadProgress ? 'opacity-60 pointer-events-none' : ''
                       }`}
                     >
                       <Upload className="w-3.5 h-3.5 text-aesthique-gold" />
                       <span>{mediaItems.length > 0 ? 'Add More Gallery Photos' : 'Select from Gallery'}</span>
                     </label>
                   </div>
-                )}
-
-                {/* Mode 2: Paste Image URL */}
-                {photoInputMode === 'url' && (
+                ) : (
                   <div className="bg-white border border-aesthique-beige p-3.5 space-y-2.5">
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
@@ -697,23 +933,21 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
-                            handleAddImageUrl();
+                            void handleAddImageUrl();
                           }
                         }}
-                        placeholder="https://images.unsplash.com/... or https://..."
+                        placeholder="https://..."
                         className="flex-1 bg-aesthique-ivory/60 border border-aesthique-beige px-3 py-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
                       />
                       <button
                         type="button"
-                        onClick={handleAddImageUrl}
-                        className="px-4 py-2.5 min-h-[42px] bg-aesthique-espresso text-aesthique-ivory text-xs uppercase tracking-wider font-semibold hover:bg-black transition-colors flex-shrink-0"
+                        disabled={isValidatingUrl}
+                        onClick={() => void handleAddImageUrl()}
+                        className="px-4 py-2.5 min-h-[42px] bg-aesthique-espresso text-aesthique-ivory text-xs uppercase tracking-wider font-semibold hover:bg-black disabled:opacity-50 transition-colors flex-shrink-0"
                       >
-                        Add URL
+                        {isValidatingUrl ? 'Verifying URL...' : 'Add URL'}
                       </button>
                     </div>
-                    <p className="text-[11px] text-aesthique-espresso/60">
-                      Paste any direct HTTPS product image link and click <strong>Add URL</strong> (you can mix gallery uploads and URLs together).
-                    </p>
                   </div>
                 )}
 
@@ -724,85 +958,95 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                   </div>
                 )}
 
-                {/* Attached Photo Preview Strip */}
+                {/* Gallery Preview, Ordering & Primary Toggle */}
                 {mediaItems.length > 0 && (
-                  <div className="pt-1">
-                    <div className="flex items-center gap-3 overflow-x-auto pb-1">
-                      {mediaItems.map((item, idx) => (
-                        <div
-                          key={`${item.url}-${idx}`}
-                          className={`relative flex-shrink-0 w-24 bg-white border rounded-sm overflow-hidden shadow-sm ${
-                            idx === 0 ? 'border-aesthique-gold ring-1 ring-aesthique-gold/50' : 'border-aesthique-beige'
-                          }`}
-                        >
-                          <div className="relative aspect-[4/5] w-full bg-aesthique-ivory flex items-center justify-center overflow-hidden">
-                            {/* Using native img here lets preview gracefully handle external domains, data URLs, and broken link feedback */}
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={item.url}
-                              alt={`Product preview ${idx + 1}`}
-                              className="w-full h-full object-cover"
-                              onError={() => {
-                                setMediaItems((prev) =>
-                                  prev.map((m, i) => (i === idx ? { ...m, hasError: true } : m))
-                                );
-                              }}
-                            />
-
-                            {item.hasError && (
-                              <div className="absolute inset-0 bg-rose-50/90 flex flex-col items-center justify-center p-1 text-center text-[10px] text-rose-800 font-semibold">
-                                <AlertCircle className="w-4 h-4 mb-0.5" />
-                                <span>Load Error</span>
-                              </div>
-                            )}
-
+                  <div className="flex items-center gap-3 overflow-x-auto pb-1">
+                    {mediaItems.map((item, idx) => (
+                      <div
+                        key={`${item.url}-${idx}`}
+                        className={`relative flex-shrink-0 w-28 bg-white border rounded-sm overflow-hidden shadow-sm ${
+                          idx === 0 ? 'border-aesthique-gold ring-1 ring-aesthique-gold/50' : 'border-aesthique-beige'
+                        }`}
+                      >
+                        <div className="relative aspect-[4/5] w-full bg-aesthique-ivory overflow-hidden">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.url}
+                            alt={`Product preview ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                            onError={() => {
+                              setMediaItems((prev) =>
+                                prev.map((m, i) => (i === idx ? { ...m, hasError: true } : m))
+                              );
+                            }}
+                          />
+                          {item.hasError && (
+                            <div className="absolute inset-0 bg-rose-50/90 flex flex-col items-center justify-center p-1 text-center text-[10px] text-rose-800 font-semibold">
+                              <AlertCircle className="w-4 h-4 mb-0.5" />
+                              <span>Load Error</span>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMedia(idx)}
+                            aria-label="Remove product photo"
+                            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-rose-700 transition-colors"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                          {idx === 0 && (
+                            <span className="absolute bottom-1 left-1 bg-aesthique-espresso text-aesthique-ivory text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded-sm flex items-center gap-0.5">
+                              <Star className="w-2.5 h-2.5 text-aesthique-gold fill-current" />
+                              <span>Primary</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="px-1.5 py-1 flex items-center justify-between gap-1 bg-white border-t border-aesthique-beige/60">
+                          <div className="flex items-center gap-0.5">
                             <button
                               type="button"
-                              onClick={() => handleRemoveMedia(idx)}
-                              aria-label="Remove product photo"
-                              className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-rose-700 transition-colors"
+                              disabled={idx === 0}
+                              onClick={() => handleMoveMedia(idx, -1)}
+                              aria-label="Move photo left"
+                              className="p-0.5 text-aesthique-espresso/70 disabled:opacity-30 hover:text-aesthique-espresso"
                             >
-                              <Trash2 className="w-3 h-3" />
+                              <ChevronLeft className="w-3 h-3" />
                             </button>
-
-                            {idx === 0 && (
-                              <span className="absolute bottom-1 left-1 bg-aesthique-espresso text-aesthique-ivory text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded-sm flex items-center gap-0.5">
-                                <Star className="w-2.5 h-2.5 text-aesthique-gold fill-current" />
-                                <span>Primary</span>
-                              </span>
-                            )}
+                            <button
+                              type="button"
+                              disabled={idx === mediaItems.length - 1}
+                              onClick={() => handleMoveMedia(idx, 1)}
+                              aria-label="Move photo right"
+                              className="p-0.5 text-aesthique-espresso/70 disabled:opacity-30 hover:text-aesthique-espresso"
+                            >
+                              <ChevronRight className="w-3 h-3" />
+                            </button>
                           </div>
-
-                          <div className="px-1.5 py-1 flex items-center justify-between gap-1 bg-white border-t border-aesthique-beige/60">
-                            <span className="text-[9px] uppercase tracking-wider text-aesthique-espresso/60 font-medium">
-                              {item.source === 'gallery' ? 'Gallery' : 'URL'}
-                            </span>
-                            {idx > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => handleSetPrimaryMedia(idx)}
-                                className="text-[9px] uppercase tracking-wider font-bold text-aesthique-copper hover:underline"
-                              >
-                                Make Main
-                              </button>
-                            )}
-                          </div>
+                          {idx > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleSetPrimaryMedia(idx)}
+                              className="text-[9px] uppercase tracking-wider font-bold text-aesthique-copper hover:underline"
+                            >
+                              Main
+                            </button>
+                          )}
                         </div>
-                      ))}
-                    </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
 
               <div className="space-y-1">
                 <label className="uppercase tracking-wider font-semibold text-aesthique-espresso block">
-                  Short Editorial Summary
+                  Short Description
                 </label>
                 <textarea
                   rows={2}
                   value={formData.shortDescription}
                   onChange={(e) => setFormData({ ...formData, shortDescription: e.target.value })}
-                  placeholder="A tactile stoneware pitcher finished in raw mineral glazes."
+                  placeholder="Describe material, charm details, and gifting use..."
                   className="w-full bg-aesthique-ivory/60 border border-aesthique-beige p-2.5 text-base sm:text-xs text-aesthique-espresso focus:outline-none focus:border-aesthique-gold"
                 />
               </div>
@@ -817,17 +1061,71 @@ export function ProductsClient({ initialProducts, categories = [] }: ProductsCli
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || isUploadingPhotos}
+                  disabled={isSubmitting || Boolean(uploadProgress) || isValidatingUrl}
                   className="bg-aesthique-espresso text-aesthique-ivory px-6 py-2.5 min-h-[44px] sm:min-h-0 uppercase tracking-wider font-semibold hover:bg-black disabled:opacity-50 transition-colors"
                 >
                   {isSubmitting
-                    ? 'Saving Essential...'
-                    : isUploadingPhotos
-                      ? 'Uploading Photos...'
+                    ? 'Saving...'
+                    : editingProduct
+                      ? 'Save Product Changes'
                       : 'Save & Publish Product'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Product Delete / Safe Archive Dialog */}
+      {deletingProduct && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => e.target === e.currentTarget && !isDeleting && setDeletingProduct(null)}
+        >
+          <div className="bg-white border border-rose-300 max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[10px] uppercase tracking-wider text-rose-700 font-bold block">
+                  Confirm Product Removal
+                </span>
+                <h3 className="font-editorial text-lg font-bold text-aesthique-espresso mt-0.5">
+                  Delete &ldquo;{deletingProduct.name}&rdquo;?
+                </h3>
+                <span className="text-[11px] font-mono text-aesthique-espresso/60 block">
+                  SKU: {deletingProduct.sku}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isDeleting && setDeletingProduct(null)}
+                className="text-aesthique-espresso/50 hover:text-aesthique-espresso"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-aesthique-espresso/75 leading-relaxed">
+              This removes the product from the live storefront, collections, and search. If this item appears in historical customer orders, it will be safely archived so order history remains intact.
+            </p>
+
+            <div className="flex justify-end gap-3 pt-2 border-t border-aesthique-beige">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeletingProduct(null)}
+                className="px-4 py-2 font-semibold text-aesthique-espresso/70 hover:text-aesthique-espresso"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => void confirmDeleteProduct()}
+                className="bg-rose-700 hover:bg-rose-800 text-white px-5 py-2 uppercase tracking-wider font-semibold disabled:opacity-50"
+              >
+                {isDeleting ? 'Removing...' : 'Confirm Delete'}
+              </button>
+            </div>
           </div>
         </div>
       )}
