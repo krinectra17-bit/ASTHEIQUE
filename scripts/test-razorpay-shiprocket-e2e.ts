@@ -5,13 +5,20 @@ import { computeLiveCheckoutQuote } from '../src/lib/checkout/quote';
 import { checkStockAvailability } from '../src/lib/inventory/service';
 import { bookShipmentForOrder } from '../src/lib/shiprocket/fulfillment';
 import { sendOrderLifecycleEmail } from '../src/lib/email/mailer';
+import { POST as razorpayOrderPost } from '../src/app/api/payments/razorpay/order/route';
 import { POST as verifyRazorpayPost } from '../src/app/api/payments/razorpay/verify/route';
 import { POST as failRazorpayPost } from '../src/app/api/payments/razorpay/fail/route';
 import { POST as razorpayWebhookPost } from '../src/app/api/payments/razorpay/webhook/route';
 import { POST as createShipmentPost } from '../src/app/api/shipping/create-shipment/route';
 import { POST as shiprocketWebhookPost } from '../src/app/api/shipping/webhook/route';
 import { ServiceabilityResult, ShipmentResult } from '../src/lib/shiprocket/client';
-import { createRazorpayOrder, verifyWebhookSignature } from '../src/lib/razorpay/client';
+import {
+  createRazorpayOrder,
+  getRazorpayKeyId,
+  isRazorpayConfigured,
+  normalizeRazorpayError,
+  verifyWebhookSignature,
+} from '../src/lib/razorpay/client';
 import { UserAddress } from '../src/types';
 
 let passed = 0;
@@ -455,6 +462,63 @@ async function runSuite() {
         (await getOrderByNumber(prepaidOrder!.orderNumber))?.paymentStatus === 'PAID',
       'Paid order cannot be downgraded by client cancel endpoint'
     );
+
+    // 3C-bis. Env sanitization, server key strictness & Razorpay SDK error normalization
+    const savedKeyId = process.env.RAZORPAY_KEY_ID;
+    const savedPubKey = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_ID;
+    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_public_only';
+    assert(
+      isRazorpayConfigured() === false,
+      'NEXT_PUBLIC_RAZORPAY_KEY_ID does not substitute for missing server RAZORPAY_KEY_ID'
+    );
+
+    process.env.RAZORPAY_KEY_ID = ' "rzp_test_quoted_key" ';
+    assert(
+      getRazorpayKeyId() === 'rzp_test_quoted_key',
+      'Surrounding quotes and whitespace sanitized cleanly on RAZORPAY_KEY_ID'
+    );
+
+    const sdkNormalized = normalizeRazorpayError({
+      statusCode: 401,
+      error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' },
+    });
+    assert(
+      sdkNormalized instanceof Error &&
+        sdkNormalized.statusCode === 401 &&
+        sdkNormalized.razorpayCode === 'BAD_REQUEST_ERROR' &&
+        sdkNormalized.message.includes('Authentication failed'),
+      'normalizeRazorpayError converts plain Razorpay SDK objects into structured Error'
+    );
+
+    // Create a fresh unpaid order and hit /api/payments/razorpay/order with invalid test key -> expects structured 401 response
+    const badAuthOrderRes = await createOrder({
+      items: [{ productId: 'prod-4', quantity: 1 }],
+      shippingAddress: TEST_ADDRESS,
+      billingAddress: TEST_ADDRESS,
+      paymentMethod: 'RAZORPAY',
+      customerEmail: 'diag@example.com',
+      customerPhone: '9876543210',
+      __testRateLookupFn: async () => makeServiceableRate({ shippingRate: 65 }),
+    });
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_invalid_key_id';
+    const orderRouteErrRes = await razorpayOrderPost(
+      buildJsonRequest('http://localhost/api/payments/razorpay/order', {
+        orderId: badAuthOrderRes.orderNumber,
+      })
+    );
+    const orderRouteErrJson = await orderRouteErrRes.json();
+    assert(
+      orderRouteErrRes.status === 401 &&
+        orderRouteErrJson.errorCode === 'BAD_REQUEST_ERROR' &&
+        orderRouteErrJson.stage === 'razorpay_order_create' &&
+        String(orderRouteErrJson.error).includes('Authentication failed'),
+      '/api/payments/razorpay/order surfaces normalized Razorpay 401 error & failure stage instead of generic message'
+    );
+
+    process.env.RAZORPAY_KEY_ID = savedKeyId;
+    if (savedPubKey === undefined) delete process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+    else process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = savedPubKey;
 
     // 3D. Payment Cancellation + Stock Restoration Check
     const stockBeforeCancel = await checkStockAvailability([{ productId: 'prod-4', quantity: 1 }]);

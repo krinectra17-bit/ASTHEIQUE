@@ -423,7 +423,10 @@ export async function createOrder(
             cod_charge: newOrder.codCharge || 0,
             idempotency_key: idempotencyKey,
             shipping_courier: newOrder.shippingCourier || null,
-            shipping_rate_source: newOrder.shippingRateSource || null,
+            shipping_rate_source:
+              newOrder.shippingRateSource === 'estimated'
+                ? null
+                : newOrder.shippingRateSource || null,
           })
           .select('id')
           .single();
@@ -432,7 +435,9 @@ export async function createOrder(
           insertOrderRes.error &&
           (insertOrderRes.error.message?.includes('cod_charge') ||
             insertOrderRes.error.message?.includes('idempotency_key') ||
-            insertOrderRes.error.message?.includes('payment_method'))
+            insertOrderRes.error.message?.includes('payment_method') ||
+            insertOrderRes.error.message?.includes('shipping_courier') ||
+            insertOrderRes.error.message?.includes('shipping_rate_source'))
         ) {
           insertOrderRes = await admin
             .from('orders')

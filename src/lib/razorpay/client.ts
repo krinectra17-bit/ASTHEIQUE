@@ -27,9 +27,71 @@ export interface RazorpayPaymentDetails {
   errorDescription?: string | null;
 }
 
+export class RazorpaySdkError extends Error {
+  statusCode: number;
+  razorpayCode?: string;
+  razorpayDescription?: string;
+
+  constructor(
+    message: string,
+    options?: {
+      statusCode?: number;
+      razorpayCode?: string;
+      razorpayDescription?: string;
+    }
+  ) {
+    super(message);
+    this.name = 'RazorpaySdkError';
+    this.statusCode = options?.statusCode ?? 500;
+    this.razorpayCode = options?.razorpayCode;
+    this.razorpayDescription = options?.razorpayDescription;
+  }
+}
+
+function sanitizeEnvValue(value: string | undefined): string {
+  if (!value) return '';
+  return value.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+
+export function normalizeRazorpayError(err: unknown): RazorpaySdkError {
+  if (err instanceof RazorpaySdkError) return err;
+
+  const anyErr = err as any;
+  const statusCode =
+    typeof anyErr?.statusCode === 'number'
+      ? anyErr.statusCode
+      : typeof anyErr?.status === 'number'
+        ? anyErr.status
+        : 500;
+
+  const rzpCode =
+    typeof anyErr?.error?.code === 'string'
+      ? anyErr.error.code
+      : typeof anyErr?.code === 'string'
+        ? anyErr.code
+        : undefined;
+
+  const rzpDesc =
+    typeof anyErr?.error?.description === 'string'
+      ? anyErr.error.description
+      : typeof anyErr?.message === 'string' && anyErr.message.trim()
+        ? anyErr.message.trim()
+        : undefined;
+
+  const safeMessage = rzpDesc
+    ? `Razorpay API error (${rzpCode || statusCode}): ${rzpDesc}`
+    : `Razorpay gateway error (HTTP ${statusCode})`;
+
+  return new RazorpaySdkError(safeMessage, {
+    statusCode,
+    razorpayCode: rzpCode,
+    razorpayDescription: rzpDesc,
+  });
+}
+
 function getRazorpayKeyPair(): { keyId: string; keySecret: string } | null {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  const keyId = sanitizeEnvValue(process.env.RAZORPAY_KEY_ID);
+  const keySecret = sanitizeEnvValue(process.env.RAZORPAY_KEY_SECRET);
 
   if (
     !keyId ||
@@ -47,8 +109,12 @@ export function isRazorpayConfigured(): boolean {
   return getRazorpayKeyPair() !== null;
 }
 
+export function getRazorpayKeyId(): string {
+  return getRazorpayKeyPair()?.keyId || '';
+}
+
 export function isRazorpayTestMode(): boolean {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+  const keyId = sanitizeEnvValue(process.env.RAZORPAY_KEY_ID);
   return keyId.startsWith('rzp_test_');
 }
 
@@ -73,30 +139,45 @@ export async function createRazorpayOrder(
 ): Promise<RazorpayOrderResult> {
   const instance = getRazorpayInstance();
   if (!instance) {
-    throw new Error(
-      'Razorpay payment gateway is not configured on the server (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET missing).'
+    throw new RazorpaySdkError(
+      'Razorpay payment gateway is not configured on the server (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET missing).',
+      { statusCode: 503, razorpayCode: 'RAZORPAY_NOT_CONFIGURED' }
     );
   }
 
   const amountInPaise = Math.round(params.amount * 100);
   if (!Number.isFinite(amountInPaise) || amountInPaise < 100) {
-    throw new Error('Order amount must be at least ₹1 for Razorpay payments.');
+    throw new RazorpaySdkError('Order amount must be at least ₹1 for Razorpay payments.', {
+      statusCode: 400,
+      razorpayCode: 'INVALID_AMOUNT',
+    });
   }
 
-  const order = await instance.orders.create({
-    amount: amountInPaise,
-    currency: params.currency || 'INR',
-    receipt: params.receipt,
-    notes: params.notes,
-  });
+  try {
+    const order = await instance.orders.create({
+      amount: amountInPaise,
+      currency: params.currency || 'INR',
+      receipt: params.receipt,
+      notes: params.notes,
+    });
 
-  return {
-    id: order.id,
-    amount: Number(order.amount),
-    currency: order.currency,
-    receipt: order.receipt || params.receipt,
-    status: order.status,
-  };
+    return {
+      id: order.id,
+      amount: Number(order.amount),
+      currency: order.currency,
+      receipt: order.receipt || params.receipt,
+      status: order.status,
+    };
+  } catch (err) {
+    const normalized = normalizeRazorpayError(err);
+    console.error('[Razorpay SDK Error]', {
+      stage: 'orders.create',
+      statusCode: normalized.statusCode,
+      code: normalized.razorpayCode || 'UNKNOWN',
+      keyMode: isRazorpayTestMode() ? 'test' : 'live',
+    });
+    throw normalized;
+  }
 }
 
 /**
@@ -146,7 +227,7 @@ export function verifyPaymentSignature(params: {
   razorpayPaymentId: string;
   razorpaySignature: string;
 }): boolean {
-  const secret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  const secret = sanitizeEnvValue(process.env.RAZORPAY_KEY_SECRET);
   if (
     !secret ||
     secret.includes('your_') ||
@@ -180,7 +261,7 @@ export function verifyWebhookSignature(
   rawBody: string,
   signature: string
 ): boolean {
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  const webhookSecret = sanitizeEnvValue(process.env.RAZORPAY_WEBHOOK_SECRET);
   if (
     !webhookSecret ||
     webhookSecret.includes('your_') ||

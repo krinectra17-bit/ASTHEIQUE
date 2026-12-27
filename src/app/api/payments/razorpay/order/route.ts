@@ -1,11 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRazorpayOrder, isRazorpayConfigured } from '@/lib/razorpay/client';
+import {
+  createRazorpayOrder,
+  getRazorpayKeyId,
+  isRazorpayConfigured,
+  isRazorpayTestMode,
+  normalizeRazorpayError,
+} from '@/lib/razorpay/client';
 import { getOrderByNumber, localOrdersStore } from '@/lib/checkout/service';
 import { getAdminClient } from '@/lib/supabase/admin';
 
+type OrderInitStage =
+  | 'env_check'
+  | 'parse_request'
+  | 'order_lookup'
+  | 'validation'
+  | 'razorpay_order_create'
+  | 'supabase_persist';
+
 export async function POST(request: NextRequest) {
+  let stage: OrderInitStage = 'env_check';
+
   try {
     if (!isRazorpayConfigured()) {
+      console.error('[Razorpay Order Init]', {
+        stage: 'env_check',
+        statusCode: 503,
+        code: 'RAZORPAY_NOT_CONFIGURED',
+      });
       return NextResponse.json(
         {
           success: false,
@@ -16,6 +37,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    stage = 'parse_request';
     const body = await request.json();
     const orderId = String(body?.orderId || '').trim();
 
@@ -27,14 +49,21 @@ export async function POST(request: NextRequest) {
     }
 
     // Look up authoritative server order (never trust client-submitted amounts)
+    stage = 'order_lookup';
     const order = await getOrderByNumber(orderId);
     if (!order) {
+      console.warn('[Razorpay Order Init]', {
+        stage: 'order_lookup',
+        statusCode: 404,
+        code: 'ORDER_NOT_FOUND',
+      });
       return NextResponse.json(
         { success: false, error: `Order not found for identifier: ${orderId}` },
         { status: 404 }
       );
     }
 
+    stage = 'validation';
     if (order.paymentMethod !== 'RAZORPAY') {
       return NextResponse.json(
         { success: false, error: 'This order is configured for Cash on Delivery, not online payment.' },
@@ -56,10 +85,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const keyId =
-      process.env.RAZORPAY_KEY_ID?.trim() ||
-      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() ||
-      '';
+    const keyId = getRazorpayKeyId();
 
     // Idempotent reuse if a Razorpay order was already created for this order
     if (order.razorpayOrderId) {
@@ -72,6 +98,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    stage = 'razorpay_order_create';
     const razorpayOrder = await createRazorpayOrder({
       amount: order.totalAmount,
       currency: 'INR',
@@ -79,11 +106,11 @@ export async function POST(request: NextRequest) {
       notes: {
         internal_order_id: order.id,
         order_number: order.orderNumber,
-        customer_email: order.customerEmail,
       },
     });
 
     // Save razorpay_order_id link on order & create pending payment log for webhook tracing
+    stage = 'supabase_persist';
     order.razorpayOrderId = razorpayOrder.id;
     localOrdersStore.set(order.orderNumber, order);
     localOrdersStore.set(order.id, order);
@@ -91,7 +118,7 @@ export async function POST(request: NextRequest) {
     const admin = getAdminClient();
     if (admin) {
       try {
-        await admin
+        const { error: orderUpdateErr } = await admin
           .from('orders')
           .update({
             razorpay_order_id: razorpayOrder.id,
@@ -99,7 +126,15 @@ export async function POST(request: NextRequest) {
           })
           .eq('id', order.id);
 
-        await admin.from('payments').insert({
+        if (orderUpdateErr) {
+          console.warn('[Razorpay Order Init]', {
+            stage: 'supabase_persist',
+            target: 'orders.update',
+            code: orderUpdateErr.code || 'DB_ERROR',
+          });
+        }
+
+        const { error: paymentInsertErr } = await admin.from('payments').insert({
           order_id: order.id,
           payment_method: 'RAZORPAY',
           gateway_order_id: razorpayOrder.id,
@@ -107,8 +142,19 @@ export async function POST(request: NextRequest) {
           currency: 'INR',
           status: 'PENDING',
         });
-      } catch {
-        // Retry gracefully if migration 07 not yet applied
+
+        if (paymentInsertErr) {
+          console.warn('[Razorpay Order Init]', {
+            stage: 'supabase_persist',
+            target: 'payments.insert',
+            code: paymentInsertErr.code || 'DB_ERROR',
+          });
+        }
+      } catch (dbEx: any) {
+        console.warn('[Razorpay Order Init]', {
+          stage: 'supabase_persist',
+          code: dbEx?.code || 'DB_EXCEPTION',
+        });
       }
     }
 
@@ -119,13 +165,28 @@ export async function POST(request: NextRequest) {
       currency: razorpayOrder.currency,
       keyId,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const normalized = normalizeRazorpayError(error);
+    const httpStatus =
+      normalized.statusCode >= 400 && normalized.statusCode < 600
+        ? normalized.statusCode
+        : 500;
+
+    console.error('[Razorpay Order Init Failed]', {
+      stage,
+      statusCode: httpStatus,
+      code: normalized.razorpayCode || 'INTERNAL_ERROR',
+      keyMode: isRazorpayTestMode() ? 'test' : 'live_or_unset',
+    });
+
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || 'Failed to initialize Razorpay payment order',
+        error: normalized.message,
+        errorCode: normalized.razorpayCode || 'RAZORPAY_INIT_FAILED',
+        stage,
       },
-      { status: 500 }
+      { status: httpStatus }
     );
   }
 }
