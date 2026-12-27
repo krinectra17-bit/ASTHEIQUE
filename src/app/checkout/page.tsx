@@ -781,14 +781,25 @@ export default function CheckoutPage() {
                   {quoteLoading ? (
                     <span>Checking live Shiprocket courier availability &amp; rates...</span>
                   ) : shippingQuote?.success ? (
-                    <>
-                      <span className="font-semibold block">
-                        Courier: {shippingQuote.selectedCourierName || 'Shiprocket Partner'}
-                      </span>
-                      <span className="block opacity-80">
-                        Est. delivery by {shippingQuote.estimatedDate} ({shippingQuote.estimatedDays})
-                      </span>
-                    </>
+                    shippingQuote.selectedCourierName ? (
+                      <>
+                        <span className="font-semibold block">
+                          Courier: {shippingQuote.selectedCourierName}
+                        </span>
+                        <span className="block opacity-80">
+                          Est. delivery by {shippingQuote.estimatedDate} ({shippingQuote.estimatedDays})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold block">Standard Pan-India Delivery</span>
+                        <span className="block opacity-80">
+                          {shippingQuote.isFreeShipping
+                            ? 'Free delivery unlocked (order subtotal above ₹999)'
+                            : 'Standard tracked delivery rate applied'}
+                        </span>
+                      </>
+                    )
                   ) : (
                     <span>
                       {shippingQuote?.error || 'Shiprocket rate verification failed for this PIN code.'}

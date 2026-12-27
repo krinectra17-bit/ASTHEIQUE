@@ -49,7 +49,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+    if (!Number.isFinite(order.totalAmount) || order.totalAmount < 1) {
+      return NextResponse.json(
+        { success: false, error: 'Order total must be at least ₹1 to initialize online payment.' },
+        { status: 400 }
+      );
+    }
+
+    const keyId =
+      process.env.RAZORPAY_KEY_ID?.trim() ||
+      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() ||
+      '';
 
     // Idempotent reuse if a Razorpay order was already created for this order
     if (order.razorpayOrderId) {

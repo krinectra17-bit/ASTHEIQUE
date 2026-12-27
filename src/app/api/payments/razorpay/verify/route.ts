@@ -81,9 +81,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (rzpPayment.orderId && rzpPayment.orderId !== razorpayOrderId) {
+    if (rzpPayment.id !== razorpayPaymentId) {
+      return NextResponse.json(
+        { success: false, error: 'Razorpay payment ID mismatch detected.' },
+        { status: 400 }
+      );
+    }
+
+    if (rzpPayment.orderId !== razorpayOrderId) {
       return NextResponse.json(
         { success: false, error: 'Razorpay order ID mismatch detected.' },
+        { status: 400 }
+      );
+    }
+
+    if (rzpPayment.currency.toUpperCase() !== 'INR') {
+      return NextResponse.json(
+        { success: false, error: 'Unsupported payment currency detected (INR required).' },
         { status: 400 }
       );
     }

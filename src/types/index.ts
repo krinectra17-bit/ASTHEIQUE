@@ -212,7 +212,7 @@ export type Order = {
   razorpayOrderId?: string | null;
   razorpayPaymentId?: string | null;
   shippingCourier?: string | null;
-  shippingRateSource?: 'free_threshold' | 'live_shiprocket' | null;
+  shippingRateSource?: 'free_threshold' | 'live_shiprocket' | 'estimated' | null;
   idempotencyKey?: string | null;
   shippingAddress: UserAddress;
   billingAddress: UserAddress;

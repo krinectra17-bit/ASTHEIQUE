@@ -79,8 +79,8 @@ export async function createRazorpayOrder(
   }
 
   const amountInPaise = Math.round(params.amount * 100);
-  if (!Number.isFinite(amountInPaise) || amountInPaise <= 0) {
-    throw new Error('Invalid order payable amount for Razorpay.');
+  if (!Number.isFinite(amountInPaise) || amountInPaise < 100) {
+    throw new Error('Order amount must be at least ₹1 for Razorpay payments.');
   }
 
   const order = await instance.orders.create({
@@ -181,7 +181,14 @@ export function verifyWebhookSignature(
   signature: string
 ): boolean {
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
-  if (!webhookSecret || webhookSecret.includes('your_') || !rawBody || !signature) {
+  if (
+    !webhookSecret ||
+    webhookSecret.includes('your_') ||
+    webhookSecret.startsWith('http://') ||
+    webhookSecret.startsWith('https://') ||
+    !rawBody ||
+    !signature
+  ) {
     return false;
   }
 

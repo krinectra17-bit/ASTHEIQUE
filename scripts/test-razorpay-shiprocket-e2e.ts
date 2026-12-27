@@ -11,6 +11,7 @@ import { POST as razorpayWebhookPost } from '../src/app/api/payments/razorpay/we
 import { POST as createShipmentPost } from '../src/app/api/shipping/create-shipment/route';
 import { POST as shiprocketWebhookPost } from '../src/app/api/shipping/webhook/route';
 import { ServiceabilityResult, ShipmentResult } from '../src/lib/shiprocket/client';
+import { createRazorpayOrder, verifyWebhookSignature } from '../src/lib/razorpay/client';
 import { UserAddress } from '../src/types';
 
 let passed = 0;
@@ -110,11 +111,13 @@ async function runSuite() {
     captured: boolean;
     amountPaise: number;
     orderId: string;
+    currency: string;
   } = {
     status: 'captured',
     captured: true,
     amountPaise: 0,
     orderId: '',
+    currency: 'INR',
   };
 
   // Intercept ONLY outbound Razorpay payment verification API calls in test harness
@@ -128,7 +131,7 @@ async function runSuite() {
           status: nextMockCaptureState.status,
           captured: nextMockCaptureState.captured,
           amount: nextMockCaptureState.amountPaise,
-          currency: 'INR',
+          currency: nextMockCaptureState.currency,
           method: 'upi',
         }),
         { status: 200, headers: { 'content-type': 'application/json' } }
@@ -236,6 +239,36 @@ async function runSuite() {
     });
     assert(quoteCodUnavailable.codAvailable === false, 'COD unavailability flagged cleanly');
 
+    // Pending-Shiprocket standard delivery checkout preservation
+    const prevSrEmail = process.env.SHIPROCKET_EMAIL;
+    const prevSrPass = process.env.SHIPROCKET_PASSWORD;
+    delete process.env.SHIPROCKET_EMAIL;
+    delete process.env.SHIPROCKET_PASSWORD;
+    const quotePendingShiprocket = await computeLiveCheckoutQuote({
+      cartItems: [
+        {
+          id: 'ci-prod-4-pending-sr',
+          productId: 'prod-4',
+          productName: 'Candle',
+          sku: 'AES-WEL-004',
+          unitPrice: 1499,
+          quantity: 1,
+          imageUrl: '',
+          maxStock: 20,
+        },
+      ],
+      pincode: '302001',
+      paymentMethod: 'RAZORPAY',
+    });
+    if (prevSrEmail !== undefined) process.env.SHIPROCKET_EMAIL = prevSrEmail;
+    if (prevSrPass !== undefined) process.env.SHIPROCKET_PASSWORD = prevSrPass;
+    assert(
+      quotePendingShiprocket.success === true &&
+        quotePendingShiprocket.shippingFee === 0 &&
+        !quotePendingShiprocket.selectedCourierName,
+      'Razorpay checkout stays operational using store shipping rules while Shiprocket is pending setup'
+    );
+
     // ------------------------------------------------------------------
     // 2. SHIPROCKET API FAILURE & CHECKOUT BLOCKING + IDEMPOTENCY
     // ------------------------------------------------------------------
@@ -333,6 +366,7 @@ async function runSuite() {
       status: 'captured',
       captured: true,
       amountPaise: 100, // mismatched ₹1 instead of ₹1499
+      currency: 'INR',
     };
 
     const mismatchRes = await verifyRazorpayPost(
@@ -345,7 +379,45 @@ async function runSuite() {
     );
     assert(mismatchRes.status === 400, 'Amount mismatch in Razorpay capture returns HTTP 400');
 
+    // Check minimum ₹1 validation & currency check & URL webhook secret rejection
+    let minRejected = false;
+    try {
+      await createRazorpayOrder({ amount: 0.5, receipt: 'MIN-CHECK' });
+    } catch {
+      minRejected = true;
+    }
+    assert(minRejected, 'Minimum ₹1 validation rejects sub-rupee Razorpay order creation');
+
+    nextMockCaptureState = {
+      orderId: fakeRzpOrderId,
+      status: 'captured',
+      captured: true,
+      amountPaise: Math.round(prepaidOrder!.totalAmount * 100),
+      currency: 'USD',
+    };
+    const badCurrencyRes = await verifyRazorpayPost(
+      buildJsonRequest('http://localhost/api/payments/razorpay/verify', {
+        orderId: prepaidOrder!.orderNumber,
+        razorpayOrderId: fakeRzpOrderId,
+        razorpayPaymentId: fakeRzpPaymentId,
+        razorpaySignature: validSig,
+      })
+    );
+    assert(badCurrencyRes.status === 400, 'Non-INR payment currency rejected (HTTP 400)');
+
+    process.env.RAZORPAY_WEBHOOK_SECRET = 'https://aesthique.in/api/payments/razorpay/webhook';
+    const urlSecretSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET)
+      .update('{"test":true}')
+      .digest('hex');
+    assert(
+      verifyWebhookSignature('{"test":true}', urlSecretSig) === false,
+      'URL string pasted as RAZORPAY_WEBHOOK_SECRET fails closed'
+    );
+    process.env.RAZORPAY_WEBHOOK_SECRET = rzpWebhookSecret;
+
     // 3C. Valid HMAC + captured amount match succeeds + idempotent replay
+    nextMockCaptureState.currency = 'INR';
     nextMockCaptureState.amountPaise = Math.round(prepaidOrder!.totalAmount * 100);
     const okVerifyRes = await verifyRazorpayPost(
       buildJsonRequest('http://localhost/api/payments/razorpay/verify', {

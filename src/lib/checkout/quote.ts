@@ -5,6 +5,7 @@ import { calculateCartPricing, COD_HANDLING_FEE } from '@/lib/pricing/engine';
 import { getStorePublicSettings } from '@/lib/data/catalog-service';
 import {
   checkLiveCourierServiceability,
+  isShiprocketConfigured,
   ServiceabilityResult,
 } from '@/lib/shiprocket/client';
 import { CartItem } from '@/types';
@@ -15,7 +16,7 @@ export interface ShippingQuoteResult {
   codAvailable: boolean;
   pincode: string;
   shippingFee: number;
-  shippingRateSource: 'free_threshold' | 'live_shiprocket';
+  shippingRateSource: 'free_threshold' | 'live_shiprocket' | 'estimated';
   codCharge: number;
   isFreeShipping: boolean;
   liveCourierRate: number;
@@ -120,6 +121,27 @@ export async function computeLiveCheckoutQuote(params: {
     standardShippingFee: storeSettings.standardShippingFee,
     paymentMethod: params.paymentMethod,
   });
+
+  // When Shiprocket integration is not yet configured (planned separately), keep existing
+  // storefront checkout & Razorpay/COD flow working using authoritative store settings
+  // without inventing fake Shiprocket courier names or fake AWB data.
+  if (!params.rateLookupFn && !isShiprocketConfigured()) {
+    return {
+      success: true,
+      serviceable: true,
+      codAvailable: true,
+      pincode: cleanPin,
+      shippingFee: basePricing.shippingFee,
+      shippingRateSource: basePricing.isFreeShipping ? 'free_threshold' : 'estimated',
+      codCharge: basePricing.codCharge,
+      isFreeShipping: basePricing.isFreeShipping,
+      liveCourierRate: basePricing.shippingFee,
+      totalWeightKg: packaging.totalWeightKg,
+      dimensionsCm: packaging.dimensionsCm,
+      subtotal: basePricing.subtotal,
+      totalPayable: basePricing.total,
+    };
+  }
 
   const lookup = params.rateLookupFn || checkLiveCourierServiceability;
 
