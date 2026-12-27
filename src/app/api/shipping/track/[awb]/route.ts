@@ -9,7 +9,10 @@ export async function GET(
     const { awb } = await params;
 
     if (!awb) {
-      return NextResponse.json({ success: false, error: 'Missing AWB tracking code' }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: 'Missing AWB tracking code' },
+        { status: 400 }
+      );
     }
 
     const tracking = await trackShipment(awb);
@@ -22,9 +25,9 @@ export async function GET(
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Error tracking shipment',
+        error: error?.message || 'Unable to retrieve live tracking from Shiprocket.',
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

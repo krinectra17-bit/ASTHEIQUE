@@ -6,7 +6,18 @@ import Image from 'next/image';
 import { Order } from '@/types';
 import { updateOrderStatus } from '../actions';
 import { formatPrice, formatDate } from '@/lib/utils';
-import { Truck, ExternalLink, ChevronDown, ChevronUp, Search, Inbox } from 'lucide-react';
+import {
+  Truck,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  Inbox,
+  RefreshCw,
+  AlertTriangle,
+  FileText,
+  CreditCard,
+} from 'lucide-react';
 
 interface OrdersClientProps {
   initialOrders: Order[];
@@ -18,6 +29,9 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [isProcessingShipment, setIsProcessingShipment] = useState<string | null>(null);
+  const [shipmentFeedback, setShipmentFeedback] = useState<
+    Record<string, { type: 'success' | 'error'; message: string }>
+  >({});
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
 
   const filteredOrders = orders.filter((o) => {
@@ -27,6 +41,10 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
     const q = searchQuery.toLowerCase().trim();
     return (
       o.orderNumber.toLowerCase().includes(q) ||
+      o.id.toLowerCase().includes(q) ||
+      (o.razorpayOrderId || '').toLowerCase().includes(q) ||
+      (o.razorpayPaymentId || '').toLowerCase().includes(q) ||
+      (o.shipment?.awbCode || '').toLowerCase().includes(q) ||
       o.customerEmail.toLowerCase().includes(q) ||
       o.customerPhone.includes(q) ||
       (o.shippingAddress?.fullName || '').toLowerCase().includes(q)
@@ -48,13 +66,18 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
     );
   };
 
-  const handleGenerateShipment = async (order: Order) => {
+  const handleGenerateShipment = async (order: Order, isRetry = false) => {
     setIsProcessingShipment(order.id);
+    setShipmentFeedback((prev) => {
+      const next = { ...prev };
+      delete next[order.id];
+      return next;
+    });
     try {
       const res = await fetch('/api/shipping/create-shipment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: order.id }),
+        body: JSON.stringify({ orderId: order.id, retry: isRetry }),
       });
 
       const data = await res.json();
@@ -64,21 +87,66 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
             o.id === order.id
               ? {
                   ...o,
-                  status: 'SHIPPED',
+                  status: data.shipment.awbCode ? 'SHIPPED' : o.status === 'PENDING' ? 'PROCESSING' : o.status,
                   fulfillmentStatus: 'PROCESSING',
+                  shippingCourier: data.shipment.courierName || o.shippingCourier,
                   shipment: {
+                    id: data.shipment.id,
+                    shiprocketOrderId: data.shipment.shiprocketOrderId,
+                    shiprocketShipmentId: data.shipment.shiprocketShipmentId,
                     courierName: data.shipment.courierName,
                     awbCode: data.shipment.awbCode,
                     status: data.shipment.status,
+                    pickupStatus: data.shipment.pickupStatus,
+                    pickupTokenNumber: data.shipment.pickupTokenNumber,
+                    pickupError: data.shipment.pickupError,
+                    labelUrl: data.shipment.labelUrl,
                     trackingUrl: data.shipment.trackingUrl,
+                    lastError: undefined,
+                    retryCount: data.shipment.retryCount ?? o.shipment?.retryCount ?? 0,
                   },
                 }
               : o
           )
         );
+        setShipmentFeedback((prev) => ({
+          ...prev,
+          [order.id]: {
+            type: 'success',
+            message: data.alreadyBooked
+              ? `Shipment already booked (AWB: ${data.shipment.awbCode || 'Pending'})`
+              : `Shipment booked${data.shipment.awbCode ? ` • AWB: ${data.shipment.awbCode}` : ''}`,
+          },
+        }));
+      } else {
+        const errMsg = data?.error || `Failed to create shipment (HTTP ${res.status})`;
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === order.id
+              ? {
+                  ...o,
+                  shipment: {
+                    ...(o.shipment || {}),
+                    status: o.shipment?.awbCode ? o.shipment.status : 'FAILED',
+                    lastError: errMsg,
+                  },
+                }
+              : o
+          )
+        );
+        setShipmentFeedback((prev) => ({
+          ...prev,
+          [order.id]: { type: 'error', message: errMsg },
+        }));
       }
-    } catch {
-      // Ignored cleanly
+    } catch (err: any) {
+      setShipmentFeedback((prev) => ({
+        ...prev,
+        [order.id]: {
+          type: 'error',
+          message: err?.message || 'Network error while contacting Shiprocket endpoint.',
+        },
+      }));
     } finally {
       setIsProcessingShipment(null);
     }
@@ -100,7 +168,7 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
         </div>
 
         <div className="flex flex-wrap gap-2 text-xs font-semibold uppercase tracking-wider">
-          {['ALL', 'PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((status) => (
+          {['ALL', 'PENDING', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].map((status) => (
             <button
               key={status}
               type="button"
@@ -185,8 +253,10 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
                             <option value="PENDING">PENDING</option>
                             <option value="PROCESSING">PROCESSING</option>
                             <option value="SHIPPED">SHIPPED</option>
+                            <option value="OUT_FOR_DELIVERY">OUT FOR DELIVERY</option>
                             <option value="DELIVERED">DELIVERED</option>
                             <option value="CANCELLED">CANCELLED</option>
+                            <option value="REFUNDED">REFUNDED</option>
                           </select>
                         </td>
                         <td className="py-4 px-6 font-mono font-bold text-aesthique-espresso">
@@ -250,25 +320,60 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
                                   ))}
                                 </div>
 
-                                {/* Order Totals Summary */}
-                                <div className="bg-white border border-aesthique-beige p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
-                                  <div>
-                                    <span className="text-aesthique-espresso/60 block">Subtotal</span>
-                                    <strong className="font-mono text-aesthique-espresso">{formatPrice(o.subtotalAmount)}</strong>
+                                {/* Order Totals & Payment Identifiers Summary */}
+                                <div className="bg-white border border-aesthique-beige p-3.5 space-y-3 text-[11px]">
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                    <div>
+                                      <span className="text-aesthique-espresso/60 block">Subtotal</span>
+                                      <strong className="font-mono text-aesthique-espresso">{formatPrice(o.subtotalAmount)}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-aesthique-espresso/60 block">Discount</span>
+                                      <strong className="font-mono text-emerald-700">-{formatPrice(o.discountAmount)}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-aesthique-espresso/60 block">Shipping Fee</span>
+                                      <strong className="font-mono text-aesthique-espresso">
+                                        {o.shippingFee === 0 ? 'FREE' : formatPrice(o.shippingFee)}
+                                      </strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-aesthique-espresso/60 block">COD Handling</span>
+                                      <strong className="font-mono text-aesthique-espresso">
+                                        {o.codCharge ? formatPrice(o.codCharge) : '₹0'}
+                                      </strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-aesthique-espresso/60 block">Total GST (Incl.)</span>
+                                      <strong className="font-mono text-aesthique-copper">{formatPrice(o.taxAmount)}</strong>
+                                    </div>
                                   </div>
-                                  <div>
-                                    <span className="text-aesthique-espresso/60 block">Discount</span>
-                                    <strong className="font-mono text-emerald-700">-{formatPrice(o.discountAmount)}</strong>
-                                  </div>
-                                  <div>
-                                    <span className="text-aesthique-espresso/60 block">Shipping Fee</span>
-                                    <strong className="font-mono text-aesthique-espresso">
-                                      {o.shippingFee === 0 ? 'FREE' : formatPrice(o.shippingFee)}
-                                    </strong>
-                                  </div>
-                                  <div>
-                                    <span className="text-aesthique-espresso/60 block">Total GST (Incl.)</span>
-                                    <strong className="font-mono text-aesthique-copper">{formatPrice(o.taxAmount)}</strong>
+
+                                  <div className="pt-2.5 border-t border-aesthique-beige/60 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]">
+                                    <div className="flex items-center gap-1.5 text-aesthique-espresso/70">
+                                      <CreditCard className="w-3.5 h-3.5 text-aesthique-copper flex-shrink-0" />
+                                      <span>Supabase Order ID:</span>
+                                      <code className="font-mono text-aesthique-espresso break-all">{o.id}</code>
+                                    </div>
+                                    <div className="text-aesthique-espresso/70">
+                                      <span>Method: </span>
+                                      <strong className="text-aesthique-espresso">{o.paymentMethod}</strong>
+                                      {' • '}
+                                      <span>Status: </span>
+                                      <strong className="text-aesthique-espresso">{o.paymentStatus}</strong>
+                                    </div>
+                                    {o.razorpayOrderId && (
+                                      <div className="text-aesthique-espresso/70">
+                                        <span>Razorpay Order ID: </span>
+                                        <code className="font-mono text-aesthique-espresso break-all">{o.razorpayOrderId}</code>
+                                      </div>
+                                    )}
+                                    {o.razorpayPaymentId && (
+                                      <div className="text-aesthique-espresso/70">
+                                        <span>Razorpay Payment ID: </span>
+                                        <code className="font-mono text-emerald-700 break-all">{o.razorpayPaymentId}</code>
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
 
@@ -310,36 +415,165 @@ export function OrdersClient({ initialOrders }: OrdersClientProps) {
                                   </div>
                                 </div>
 
-                                <div className="pt-3 border-t border-aesthique-beige space-y-2">
-                                  {o.shipment?.awbCode ? (
-                                    <div className="bg-aesthique-ivory p-3 border border-aesthique-beige text-xs space-y-1">
-                                      <span className="text-[10px] uppercase font-bold text-aesthique-copper block">
-                                        Shiprocket AWB Booked
-                                      </span>
-                                      <span className="font-mono font-bold block text-aesthique-espresso">
-                                        {o.shipment.awbCode}
-                                      </span>
-                                      <Link
-                                        href={`/account/track/${o.orderNumber}`}
-                                        target="_blank"
-                                        className="inline-flex items-center gap-1 text-[11px] text-aesthique-copper hover:underline font-semibold pt-1"
+                                <div className="pt-3 border-t border-aesthique-beige space-y-2.5">
+                                  <div className="flex items-center justify-between">
+                                    <h5 className="text-[10px] uppercase font-bold tracking-wider text-aesthique-copper">
+                                      Shiprocket Fulfillment
+                                    </h5>
+                                    {o.shipment?.status && (
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                          o.shipment.status === 'FAILED'
+                                            ? 'bg-red-100 text-red-700'
+                                            : o.shipment.status === 'DELIVERED'
+                                              ? 'bg-emerald-100 text-emerald-800'
+                                              : 'bg-aesthique-ivory text-aesthique-espresso border border-aesthique-beige'
+                                        }`}
                                       >
-                                        <span>Open Tracking Portal</span>
-                                        <ExternalLink className="w-3 h-3" />
-                                      </Link>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleGenerateShipment(o)}
-                                      disabled={isProcessingShipment === o.id}
-                                      className="w-full inline-flex items-center justify-center gap-2 bg-aesthique-espresso text-aesthique-ivory py-2.5 px-4 uppercase tracking-wider text-xs font-semibold hover:bg-black disabled:opacity-50 transition-colors"
-                                    >
-                                      <Truck className="w-3.5 h-3.5 text-aesthique-gold" />
-                                      <span>
-                                        {isProcessingShipment === o.id ? 'Allocating Courier...' : 'Book Shiprocket Courier'}
+                                        {o.shipment.status}
                                       </span>
-                                    </button>
+                                    )}
+                                  </div>
+
+                                  {o.shipment && (o.shipment.awbCode || o.shipment.shiprocketOrderId || o.shipment.shiprocketShipmentId) ? (
+                                    <div className="bg-aesthique-ivory p-3 border border-aesthique-beige text-[11px] space-y-1.5">
+                                      <div className="grid grid-cols-2 gap-1.5">
+                                        <div>
+                                          <span className="text-[10px] text-aesthique-espresso/60 block">Courier</span>
+                                          <strong className="text-aesthique-espresso">
+                                            {o.shipment.courierName || o.shippingCourier || 'Auto-assigned'}
+                                          </strong>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-aesthique-espresso/60 block">Pickup Status</span>
+                                          <strong className="text-aesthique-espresso">
+                                            {o.shipment.pickupStatus || 'NOT_SCHEDULED'}
+                                          </strong>
+                                        </div>
+                                      </div>
+
+                                      {o.shipment.awbCode && (
+                                        <div>
+                                          <span className="text-[10px] text-aesthique-espresso/60 block">AWB Number</span>
+                                          <span className="font-mono font-bold text-aesthique-espresso">
+                                            {o.shipment.awbCode}
+                                          </span>
+                                        </div>
+                                      )}
+
+                                      {o.shipment.shiprocketOrderId && (
+                                        <div className="text-[10px] text-aesthique-espresso/70">
+                                          SR Order: <code className="font-mono">{o.shipment.shiprocketOrderId}</code>
+                                          {o.shipment.shiprocketShipmentId && (
+                                            <> • Shipment: <code className="font-mono">{o.shipment.shiprocketShipmentId}</code></>
+                                          )}
+                                        </div>
+                                      )}
+
+                                      {o.shipment.pickupTokenNumber && (
+                                        <div className="text-[10px] text-emerald-700">
+                                          Pickup Token: <code className="font-mono">{o.shipment.pickupTokenNumber}</code>
+                                        </div>
+                                      )}
+
+                                      {o.shipment.pickupError && (
+                                        <div className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1">
+                                          Pickup Note: {o.shipment.pickupError}
+                                        </div>
+                                      )}
+
+                                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                                        {o.shipment.trackingUrl && (
+                                          <a
+                                            href={o.shipment.trackingUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] text-aesthique-copper hover:underline font-semibold"
+                                          >
+                                            <span>Shiprocket Tracking</span>
+                                            <ExternalLink className="w-3 h-3" />
+                                          </a>
+                                        )}
+                                        <Link
+                                          href={`/account/track/${o.orderNumber}`}
+                                          target="_blank"
+                                          className="inline-flex items-center gap-1 text-[11px] text-aesthique-espresso/80 hover:underline font-semibold"
+                                        >
+                                          <span>Order Tracker</span>
+                                          <ExternalLink className="w-3 h-3" />
+                                        </Link>
+                                        {o.shipment.labelUrl && (
+                                          <a
+                                            href={o.shipment.labelUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] text-aesthique-espresso hover:underline font-semibold"
+                                          >
+                                            <FileText className="w-3 h-3 text-aesthique-gold" />
+                                            <span>Download Label</span>
+                                          </a>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ) : null}
+
+                                  {o.shipment?.lastError && (
+                                    <div className="bg-red-50 border border-red-200 p-2.5 text-[11px] text-red-700 flex items-start gap-2">
+                                      <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+                                      <div>
+                                        <span className="font-semibold block">
+                                          Shipment Error {o.shipment.retryCount ? `(Retries: ${o.shipment.retryCount})` : ''}
+                                        </span>
+                                        <span>{o.shipment.lastError}</span>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {shipmentFeedback[o.id] && (
+                                    <div
+                                      className={`p-2 text-[11px] border ${
+                                        shipmentFeedback[o.id].type === 'success'
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                          : 'bg-red-50 border-red-200 text-red-700'
+                                      }`}
+                                    >
+                                      {shipmentFeedback[o.id].message}
+                                    </div>
+                                  )}
+
+                                  {!o.shipment?.awbCode && (
+                                    <>
+                                      {o.paymentMethod === 'RAZORPAY' && o.paymentStatus !== 'PAID' ? (
+                                        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2">
+                                          Awaiting verified Razorpay payment capture before shipment booking.
+                                        </p>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleGenerateShipment(
+                                              o,
+                                              Boolean(o.shipment?.status === 'FAILED' || o.shipment?.id)
+                                            )
+                                          }
+                                          disabled={isProcessingShipment === o.id || o.status === 'CANCELLED'}
+                                          className="w-full inline-flex items-center justify-center gap-2 bg-aesthique-espresso text-aesthique-ivory py-2.5 px-4 uppercase tracking-wider text-xs font-semibold hover:bg-black disabled:opacity-50 transition-colors"
+                                        >
+                                          {o.shipment?.status === 'FAILED' ? (
+                                            <RefreshCw className="w-3.5 h-3.5 text-aesthique-gold" />
+                                          ) : (
+                                            <Truck className="w-3.5 h-3.5 text-aesthique-gold" />
+                                          )}
+                                          <span>
+                                            {isProcessingShipment === o.id
+                                              ? 'Allocating Courier...'
+                                              : o.shipment?.status === 'FAILED'
+                                                ? 'Retry Shipment Booking'
+                                                : 'Book Shiprocket Courier'}
+                                          </span>
+                                        </button>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               </div>

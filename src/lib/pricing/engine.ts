@@ -2,11 +2,20 @@ import { CartItem, Coupon, PricingBreakdown } from '@/types';
 
 export const SHIPPING_FREE_THRESHOLD = 999;
 export const STANDARD_SHIPPING_FEE = 150;
+export const COD_HANDLING_FEE = 50;
 export const DEFAULT_GST_RATE = 18; // Fallback percentage when product doesn't specify one
 
 export interface ShippingConfig {
   freeShippingThreshold?: number;
   standardShippingFee?: number;
+  paymentMethod?: 'RAZORPAY' | 'COD';
+  /**
+   * Authoritative live rate fetched from Shiprocket when subtotal <= threshold.
+   * When omitted in cart preview before destination pincode is known, falls back
+   * cleanly to standardShippingFee for estimate purposes only.
+   */
+  liveShippingRate?: number | null;
+  codHandlingFee?: number;
 }
 
 /**
@@ -17,7 +26,10 @@ export function calculateItemInclusiveTax(
   netAmount: number,
   gstRatePercent: number
 ): number {
-  const safeRate = Math.max(0, Math.min(28, Number.isFinite(gstRatePercent) ? gstRatePercent : DEFAULT_GST_RATE));
+  const safeRate = Math.max(
+    0,
+    Math.min(28, Number.isFinite(gstRatePercent) ? gstRatePercent : DEFAULT_GST_RATE)
+  );
   if (safeRate <= 0 || netAmount <= 0) return 0;
   const taxableAmount = netAmount / (1 + safeRate / 100);
   return Math.round((netAmount - taxableAmount) * 100) / 100;
@@ -37,6 +49,11 @@ export function calculateCartPricing(
     shippingConfig?.standardShippingFee !== undefined && shippingConfig.standardShippingFee >= 0
       ? Number(shippingConfig.standardShippingFee)
       : STANDARD_SHIPPING_FEE;
+
+  const configuredCodFee =
+    shippingConfig?.codHandlingFee !== undefined && shippingConfig.codHandlingFee >= 0
+      ? Number(shippingConfig.codHandlingFee)
+      : COD_HANDLING_FEE;
 
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
 
@@ -71,42 +88,60 @@ export function calculateCartPricing(
   const roundedDiscount = Math.round(discount);
   const discountedSubtotal = Math.max(0, subtotal - roundedDiscount);
 
-  // Free delivery applies when eligible merchandise subtotal is strictly above threshold (default > ₹999)
+  // Free delivery applies strictly above freeShippingThreshold (> ₹999)
   const isFreeShipping = items.length === 0 || discountedSubtotal > freeShippingThreshold;
-  const shippingFee = items.length === 0 ? 0 : isFreeShipping ? 0 : standardShippingFee;
+  const hasLiveRate =
+    typeof shippingConfig?.liveShippingRate === 'number' &&
+    Number.isFinite(shippingConfig.liveShippingRate) &&
+    shippingConfig.liveShippingRate >= 0;
+
+  let shippingFee = 0;
+  let shippingRateSource: PricingBreakdown['shippingRateSource'] = 'free_threshold';
+
+  if (items.length === 0 || isFreeShipping) {
+    shippingFee = 0;
+    shippingRateSource = 'free_threshold';
+  } else if (hasLiveRate) {
+    shippingFee = Math.round(Number(shippingConfig!.liveShippingRate));
+    shippingRateSource = 'live_shiprocket';
+  } else {
+    shippingFee = standardShippingFee;
+    shippingRateSource = 'estimated';
+  }
+
+  const codCharge =
+    items.length > 0 && shippingConfig?.paymentMethod === 'COD' ? configuredCodFee : 0;
+
   const amountNeededForFreeShipping = isFreeShipping
     ? 0
     : Math.max(0, freeShippingThreshold + 1 - discountedSubtotal);
 
-  // Compute product-wise inclusive GST across cart items proportionally after discount
+  // Itemized inclusive GST computed on merchandise net of proportional coupon discount
   const discountRatio = subtotal > 0 ? discountedSubtotal / subtotal : 1;
   const itemTaxBreakdown = items.map((item) => {
-    const lineTotal = item.unitPrice * item.quantity;
-    const netShare = lineTotal * discountRatio;
-    const gstRate =
-      item.gstRate !== undefined && item.gstRate !== null
-        ? Number(item.gstRate)
-        : DEFAULT_GST_RATE;
-    const taxAmount = calculateItemInclusiveTax(netShare, gstRate);
-
+    const lineGross = item.unitPrice * item.quantity;
+    const lineNet = lineGross * discountRatio;
+    const gstRate = item.gstRate ?? DEFAULT_GST_RATE;
     return {
       productId: item.productId,
       productName: item.productName,
       gstRate,
-      taxAmount,
-      lineTotal,
+      taxAmount: calculateItemInclusiveTax(lineNet, gstRate),
+      lineTotal: lineGross,
     };
   });
 
   const taxAmount =
-    Math.round(itemTaxBreakdown.reduce((sum, item) => sum + item.taxAmount, 0) * 100) / 100;
+    Math.round(itemTaxBreakdown.reduce((sum, entry) => sum + entry.taxAmount, 0) * 100) / 100;
 
-  const total = Math.round(discountedSubtotal + shippingFee);
+  const total = Math.max(0, discountedSubtotal + shippingFee + codCharge);
 
   return {
     subtotal,
     discount: roundedDiscount,
     shippingFee,
+    codCharge,
+    shippingRateSource,
     freeShippingThreshold,
     taxAmount,
     total,

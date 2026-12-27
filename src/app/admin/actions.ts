@@ -1562,66 +1562,96 @@ export async function getAdminOrders(): Promise<Order[]> {
     try {
       const { data, error } = await admin
         .from('orders')
-        .select('*, order_items(*), shipments(*), payments(payment_method)')
+        .select('*, order_items(*), shipments(*), payments(*)')
         .order('created_at', { ascending: false });
 
       if (!error && Array.isArray(data)) {
-        return data.map((o: any) => ({
-          id: o.id,
-          orderNumber: o.order_number,
-          userId: o.user_id,
-          customerEmail: o.customer_email,
-          customerPhone: o.customer_phone,
-          status: o.status,
-          paymentStatus: o.payment_status,
-          fulfillmentStatus: o.fulfillment_status,
-          currency: o.currency || 'INR',
-          subtotalAmount: Number(o.subtotal_amount || 0),
-          discountAmount: Number(o.discount_amount || 0),
-          taxAmount: Number(o.tax_amount || 0),
-          shippingFee: Number(o.shipping_fee || 0),
-          totalAmount: Number(o.total_amount || 0),
-          paymentMethod: o.payment_method || o.payments?.[0]?.payment_method || 'RAZORPAY',
-          shippingAddress: o.shipping_address_snapshot || o.shipping_address,
-          billingAddress: o.billing_address_snapshot || o.billing_address,
-          items: (o.order_items || []).map((it: any) => {
-            const gst =
-              it.gst_rate !== undefined && it.gst_rate !== null
-                ? Number(it.gst_rate)
-                : DEFAULT_GST_RATE;
-            const total = Number(it.total_price || 0);
-            const tax =
-              it.tax_amount !== undefined && it.tax_amount !== null
-                ? Number(it.tax_amount)
-                : calculateItemInclusiveTax(total, gst);
-            return {
-              id: it.id,
-              productId: it.product_id,
-              variantId: it.variant_id,
-              productName: it.product_name,
-              variantName: it.variant_name,
-              sku: it.sku,
-              unitPrice: Number(it.unit_price),
-              gstRate: gst,
-              taxAmount: tax,
-              quantity: it.quantity,
-              totalPrice: total,
-              imageUrl: it.image_url,
-            };
-          }),
-          couponCode: o.coupon_code,
-          notes: o.notes,
-          shipment: o.shipments?.[0]
-            ? {
-                courierName: o.shipments[0].courier_name,
-                awbCode: o.shipments[0].awb_code,
-                status: o.shipments[0].status,
-                trackingUrl: o.shipments[0].tracking_url,
-              }
-            : undefined,
-          createdAt: o.created_at,
-          updatedAt: o.updated_at,
-        }));
+        return data.map((o: any) => {
+          const capturedPayment = (o.payments || []).find(
+            (p: any) => p.status === 'CAPTURED' || p.status === 'SUCCESS'
+          );
+          const primaryPayment = capturedPayment || o.payments?.[0] || null;
+          const s = o.shipments?.[0] || null;
+
+          return {
+            id: o.id,
+            orderNumber: o.order_number,
+            userId: o.user_id,
+            customerEmail: o.customer_email,
+            customerPhone: o.customer_phone,
+            status: o.status,
+            paymentStatus: o.payment_status,
+            fulfillmentStatus: o.fulfillment_status,
+            currency: o.currency || 'INR',
+            subtotalAmount: Number(o.subtotal_amount || 0),
+            discountAmount: Number(o.discount_amount || 0),
+            taxAmount: Number(o.tax_amount || 0),
+            shippingFee: Number(o.shipping_fee || 0),
+            codCharge: Number(o.cod_charge || 0),
+            totalAmount: Number(o.total_amount || 0),
+            paymentMethod: o.payment_method || primaryPayment?.payment_method || 'RAZORPAY',
+            razorpayOrderId:
+              o.razorpay_order_id ||
+              primaryPayment?.gateway_order_id ||
+              primaryPayment?.razorpay_order_id ||
+              null,
+            razorpayPaymentId:
+              primaryPayment?.gateway_payment_id ||
+              primaryPayment?.razorpay_payment_id ||
+              null,
+            shippingCourier: o.shipping_courier || s?.courier_name || null,
+            shippingRateSource: o.shipping_rate_source || null,
+            idempotencyKey: o.idempotency_key || null,
+            shippingAddress: o.shipping_address_snapshot || o.shipping_address,
+            billingAddress: o.billing_address_snapshot || o.billing_address,
+            items: (o.order_items || []).map((it: any) => {
+              const gst =
+                it.gst_rate !== undefined && it.gst_rate !== null
+                  ? Number(it.gst_rate)
+                  : DEFAULT_GST_RATE;
+              const total = Number(it.total_price || 0);
+              const tax =
+                it.tax_amount !== undefined && it.tax_amount !== null
+                  ? Number(it.tax_amount)
+                  : calculateItemInclusiveTax(total, gst);
+              return {
+                id: it.id,
+                productId: it.product_id,
+                variantId: it.variant_id,
+                productName: it.product_name,
+                variantName: it.variant_name,
+                sku: it.sku,
+                unitPrice: Number(it.unit_price),
+                gstRate: gst,
+                taxAmount: tax,
+                quantity: it.quantity,
+                totalPrice: total,
+                imageUrl: it.image_url,
+              };
+            }),
+            couponCode: o.coupon_code,
+            notes: o.notes,
+            shipment: s
+              ? {
+                  id: s.id,
+                  shiprocketOrderId: s.shiprocket_order_id || undefined,
+                  shiprocketShipmentId: s.shiprocket_shipment_id || undefined,
+                  courierName: s.courier_name || undefined,
+                  awbCode: s.awb_code || undefined,
+                  status: s.status || undefined,
+                  pickupStatus: s.pickup_status || undefined,
+                  pickupTokenNumber: s.pickup_token_number || undefined,
+                  pickupError: s.pickup_error || undefined,
+                  labelUrl: s.label_url || undefined,
+                  trackingUrl: s.tracking_url || undefined,
+                  lastError: s.last_error || undefined,
+                  retryCount: Number(s.retry_count || 0),
+                }
+              : undefined,
+            createdAt: o.created_at,
+            updatedAt: o.updated_at,
+          };
+        });
       }
     } catch {}
   }

@@ -1,6 +1,12 @@
 import { getAdminClient } from '@/lib/supabase/admin';
 import { calculateCartPricing, calculateItemInclusiveTax, DEFAULT_GST_RATE } from '@/lib/pricing/engine';
 import { getStorePublicSettings } from '@/lib/data/catalog-service';
+import { computeLiveCheckoutQuote } from '@/lib/checkout/quote';
+import {
+  ServiceabilityResult,
+  isShiprocketBookingBlockedForTesting,
+} from '@/lib/shiprocket/client';
+import { sendOrderLifecycleEmail } from '@/lib/email/mailer';
 import { validateCoupon, recordCouponRedemption } from '@/lib/coupons/service';
 import { reserveStock, commitStock, releaseStock } from '@/lib/inventory/service';
 import { formatSelectedVariantLabel } from '@/lib/variants/presets';
@@ -24,6 +30,16 @@ export interface CreateOrderRequest {
   customerPhone: string;
   userId?: string | null;
   notes?: string;
+  idempotencyKey?: string | null;
+  /** Internal test harness dependency injection only — stripped in HTTP API route */
+  __testRateLookupFn?: (args: {
+    deliveryPincode: string;
+    weightInKg: number;
+    isCod: boolean;
+    lengthCm?: number;
+    breadthCm?: number;
+    heightCm?: number;
+  }) => Promise<ServiceabilityResult>;
 }
 
 export interface CreateOrderResponse {
@@ -31,14 +47,18 @@ export interface CreateOrderResponse {
   orderId?: string;
   orderNumber?: string;
   totalAmount?: number;
+  shippingFee?: number;
+  codCharge?: number;
   currency?: string;
   error?: string;
   isCod?: boolean;
   isRazorpay?: boolean;
+  deduplicated?: boolean;
 }
 
-// In-memory runtime order storage when service-role persistence is offline (no pre-seeded fake demo orders)
+// In-memory runtime order & idempotency stores when service-role persistence is offline
 export const localOrdersStore = new Map<string, Order>();
+export const localIdempotencyStore = new Map<string, Order>();
 
 /**
  * Creates an order with strict server-authoritative pricing and inventory check
@@ -60,6 +80,53 @@ export async function createOrder(
     }
 
     const admin = getAdminClient();
+    const idempotencyKey = req.idempotencyKey?.trim() || null;
+
+    // 0. Server-side Duplicate Order Prevention (Idempotency Check)
+    if (idempotencyKey) {
+      const cached = localIdempotencyStore.get(idempotencyKey);
+      if (cached) {
+        return {
+          success: true,
+          orderId: cached.id,
+          orderNumber: cached.orderNumber,
+          totalAmount: cached.totalAmount,
+          shippingFee: cached.shippingFee,
+          codCharge: cached.codCharge || 0,
+          currency: 'INR',
+          isCod: cached.paymentMethod === 'COD',
+          isRazorpay: cached.paymentMethod === 'RAZORPAY',
+          deduplicated: true,
+        };
+      }
+
+      if (admin) {
+        try {
+          const { data: existingOrder } = await admin
+            .from('orders')
+            .select('id, order_number, total_amount, shipping_fee, cod_charge, payment_method')
+            .eq('idempotency_key', idempotencyKey)
+            .maybeSingle();
+
+          if (existingOrder) {
+            return {
+              success: true,
+              orderId: existingOrder.id,
+              orderNumber: existingOrder.order_number,
+              totalAmount: Number(existingOrder.total_amount),
+              shippingFee: Number(existingOrder.shipping_fee || 0),
+              codCharge: Number(existingOrder.cod_charge || 0),
+              currency: 'INR',
+              isCod: existingOrder.payment_method === 'COD',
+              isRazorpay: existingOrder.payment_method === 'RAZORPAY',
+              deduplicated: true,
+            };
+          }
+        } catch {
+          // Migration 07 optional column fallback
+        }
+      }
+    }
 
     // 1. Resolve product details and server-authoritative prices
     const resolvedCartItems: CartItem[] = [];
@@ -223,11 +290,30 @@ export async function createOrder(
       couponObj = couponValidation.coupon;
     }
 
-    // 3. Compute Server-Authoritative Pricing & Shipping Threshold Breakdown
+    // 3. Server-Authoritative Live Shiprocket Shipping Quote, COD Fee & Tax Breakdown
+    const quote = await computeLiveCheckoutQuote({
+      pincode: req.shippingAddress.pincode,
+      paymentMethod: req.paymentMethod,
+      cartItems: resolvedCartItems,
+      coupon: couponObj,
+      rateLookupFn: req.__testRateLookupFn,
+    });
+
+    if (!quote.success) {
+      return {
+        success: false,
+        error:
+          quote.error ||
+          'Unable to verify courier shipping rate with Shiprocket. Please retry.',
+      };
+    }
+
     const storeSettings = await getStorePublicSettings();
     const pricing = calculateCartPricing(resolvedCartItems, couponObj, {
       freeShippingThreshold: storeSettings.freeShippingThreshold,
       standardShippingFee: storeSettings.standardShippingFee,
+      paymentMethod: req.paymentMethod,
+      liveShippingRate: quote.isFreeShipping ? 0 : quote.liveCourierRate,
     });
 
     // 4. Reserve stock atomically
@@ -279,15 +365,19 @@ export async function createOrder(
       customerEmail: req.customerEmail,
       customerPhone: req.customerPhone,
       status: req.paymentMethod === 'COD' ? 'PROCESSING' : 'PENDING',
-      paymentStatus: req.paymentMethod === 'COD' ? 'UNPAID' : 'UNPAID',
+      paymentStatus: 'UNPAID',
       fulfillmentStatus: 'UNFULFILLED',
       currency: 'INR',
       subtotalAmount: pricing.subtotal,
       discountAmount: pricing.discount,
       taxAmount: pricing.taxAmount,
       shippingFee: pricing.shippingFee,
+      codCharge: pricing.codCharge,
       totalAmount: pricing.total,
       paymentMethod: req.paymentMethod,
+      shippingCourier: quote.selectedCourierName || null,
+      shippingRateSource: quote.shippingRateSource,
+      idempotencyKey,
       shippingAddress: req.shippingAddress,
       billingAddress: req.billingAddress,
       items: orderItems,
@@ -300,38 +390,67 @@ export async function createOrder(
     // Store in memory for instant availability in tracking and account pages
     localOrdersStore.set(orderNumber, newOrder);
     localOrdersStore.set(orderId, newOrder);
+    if (idempotencyKey) {
+      localIdempotencyStore.set(idempotencyKey, newOrder);
+    }
 
     // 7. Persist to Supabase if admin client is available
     if (admin) {
       try {
-        const { data: dbOrder, error: orderError } = await admin
+        const baseInsert = {
+          order_number: orderNumber,
+          user_id: req.userId || null,
+          customer_email: req.customerEmail,
+          customer_phone: req.customerPhone,
+          status: newOrder.status,
+          payment_status: newOrder.paymentStatus,
+          fulfillment_status: newOrder.fulfillmentStatus,
+          currency: 'INR',
+          subtotal_amount: newOrder.subtotalAmount,
+          discount_amount: newOrder.discountAmount,
+          tax_amount: newOrder.taxAmount,
+          shipping_fee: newOrder.shippingFee,
+          shipping_address_snapshot: newOrder.shippingAddress,
+          billing_address_snapshot: newOrder.billingAddress,
+          notes: newOrder.notes,
+        };
+
+        let insertOrderRes = await admin
           .from('orders')
           .insert({
-            order_number: orderNumber,
-            user_id: req.userId || null,
-            customer_email: req.customerEmail,
-            customer_phone: req.customerPhone,
-            status: newOrder.status,
-            payment_status: newOrder.paymentStatus,
-            fulfillment_status: newOrder.fulfillmentStatus,
-            currency: 'INR',
-            subtotal_amount: newOrder.subtotalAmount,
-            discount_amount: newOrder.discountAmount,
-            tax_amount: newOrder.taxAmount,
-            shipping_fee: newOrder.shippingFee,
-            total_amount: newOrder.totalAmount,
+            ...baseInsert,
             payment_method: newOrder.paymentMethod,
-            shipping_address_snapshot: newOrder.shippingAddress,
-            billing_address_snapshot: newOrder.billingAddress,
-            notes: newOrder.notes,
+            cod_charge: newOrder.codCharge || 0,
+            idempotency_key: idempotencyKey,
+            shipping_courier: newOrder.shippingCourier || null,
+            shipping_rate_source: newOrder.shippingRateSource || null,
           })
           .select('id')
           .single();
+
+        if (
+          insertOrderRes.error &&
+          (insertOrderRes.error.message?.includes('cod_charge') ||
+            insertOrderRes.error.message?.includes('idempotency_key') ||
+            insertOrderRes.error.message?.includes('payment_method'))
+        ) {
+          insertOrderRes = await admin
+            .from('orders')
+            .insert(baseInsert)
+            .select('id')
+            .single();
+        }
+
+        const dbOrder = insertOrderRes.data;
+        const orderError = insertOrderRes.error;
 
         if (!orderError && dbOrder) {
           const dbOrderId = dbOrder.id;
           newOrder.id = dbOrderId;
           localOrdersStore.set(dbOrderId, newOrder);
+          if (idempotencyKey) {
+            localIdempotencyStore.set(idempotencyKey, newOrder);
+          }
 
           // Insert order items (including per-item GST snapshot; retry cleanly without GST cols if DB migration pending)
           const itemRows = orderItems.map((oi) => ({
@@ -367,8 +486,15 @@ export async function createOrder(
             );
           }
 
-          // If COD, commit stock and log redemption
+          // If COD, commit stock, insert UNPAID/PENDING COD payment record, and log redemption
           if (req.paymentMethod === 'COD') {
+            await admin.from('payments').insert({
+              order_id: dbOrderId,
+              payment_method: 'COD',
+              amount: pricing.total,
+              currency: 'INR',
+              status: 'PENDING',
+            });
             await commitStock(req.items, dbOrderId);
             if (couponObj) {
               await recordCouponRedemption(
@@ -384,9 +510,21 @@ export async function createOrder(
         // Fallback store holds the order safely
       }
     } else {
-      // If no admin client (mock mode), handle COD stock commit
+      // If no admin client (offline mode), handle COD stock commit
       if (req.paymentMethod === 'COD') {
         await commitStock(req.items, orderId);
+      }
+    }
+
+    // Send COD confirmation email & optionally book Shiprocket pickup automatically when activated
+    if (req.paymentMethod === 'COD') {
+      await sendOrderLifecycleEmail('COD_ORDER_CONFIRMED', newOrder);
+      if (
+        process.env.AUTO_BOOK_SHIPMENT === 'true' &&
+        !isShiprocketBookingBlockedForTesting()
+      ) {
+        const { bookShipmentForOrder } = await import('@/lib/shiprocket/fulfillment');
+        await bookShipmentForOrder(newOrder.id);
       }
     }
 
@@ -395,6 +533,8 @@ export async function createOrder(
       orderId: newOrder.id,
       orderNumber,
       totalAmount: pricing.total,
+      shippingFee: pricing.shippingFee,
+      codCharge: pricing.codCharge,
       currency: 'INR',
       isCod: req.paymentMethod === 'COD',
       isRazorpay: req.paymentMethod === 'RAZORPAY',
@@ -437,8 +577,13 @@ export async function getOrderByNumber(orderNumber: string): Promise<Order | nul
           discountAmount: Number(data.discount_amount),
           taxAmount: Number(data.tax_amount),
           shippingFee: Number(data.shipping_fee),
+          codCharge: data.cod_charge !== undefined && data.cod_charge !== null ? Number(data.cod_charge) : 0,
           totalAmount: Number(data.total_amount),
-          paymentMethod: data.payment_method,
+          paymentMethod: data.payment_method || 'RAZORPAY',
+          razorpayOrderId: data.razorpay_order_id || null,
+          shippingCourier: data.shipping_courier || null,
+          shippingRateSource: data.shipping_rate_source || null,
+          idempotencyKey: data.idempotency_key || null,
           shippingAddress: data.shipping_address_snapshot || data.shipping_address,
           billingAddress: data.billing_address_snapshot || data.billing_address,
           items: (data.order_items || []).map((it: any) => ({

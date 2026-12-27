@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/context/store-context';
+import { calculateCartPricing, COD_HANDLING_FEE } from '@/lib/pricing/engine';
 import { formatPrice, generateOrderNumber } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { openRazorpayCheckout } from '@/lib/razorpay/checkout-modal';
@@ -19,12 +20,27 @@ import {
   ChevronRight,
   AlertCircle,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+interface CheckoutShippingQuote {
+  success: boolean;
+  serviceable: boolean;
+  codAvailable: boolean;
+  shippingFee: number;
+  liveCourierRate: number;
+  selectedCourierName?: string;
+  estimatedDate?: string;
+  estimatedDays?: string;
+  isFreeShipping: boolean;
+  codCharge: number;
+  error?: string;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, pricing, appliedCoupon, clearCart } = useStore();
+  const { cart, pricing: baseCartPricing, storeSettings, appliedCoupon, clearCart } = useStore();
 
   const [formData, setFormData] = useState({
     email: '',
@@ -44,11 +60,112 @@ export default function CheckoutPage() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [shippingQuote, setShippingQuote] = useState<CheckoutShippingQuote | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  );
   const [orderSuccess, setOrderSuccess] = useState<{
     orderNumber: string;
     totalAmount: number;
     paymentMethod: string;
   } | null>(null);
+
+  const pricing = useMemo(
+    () =>
+      calculateCartPricing(cart, appliedCoupon, {
+        freeShippingThreshold: storeSettings.freeShippingThreshold,
+        standardShippingFee: storeSettings.standardShippingFee,
+        paymentMethod: formData.paymentMethod,
+        liveShippingRate: shippingQuote?.success
+          ? shippingQuote.isFreeShipping
+            ? 0
+            : shippingQuote.liveCourierRate
+          : null,
+      }),
+    [cart, appliedCoupon, storeSettings, formData.paymentMethod, shippingQuote]
+  );
+
+  const fetchLiveShippingQuote = useCallback(
+    async (pincode: string, method: 'RAZORPAY' | 'COD') => {
+      if (!/^[1-9][0-9]{5}$/.test(pincode.trim()) || cart.length === 0) {
+        setShippingQuote(null);
+        return;
+      }
+
+      setQuoteLoading(true);
+      try {
+        const res = await fetch('/api/shipping/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pincode: pincode.trim(),
+            paymentMethod: method,
+            couponCode: appliedCoupon?.code || null,
+            items: cart.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+            })),
+          }),
+        });
+
+        const payload = await res.json();
+        if (!res.ok || !payload?.success) {
+          setShippingQuote({
+            success: false,
+            serviceable: Boolean(payload?.data?.serviceable),
+            codAvailable: Boolean(payload?.data?.codAvailable),
+            shippingFee: 0,
+            liveCourierRate: 0,
+            isFreeShipping: baseCartPricing.isFreeShipping,
+            codCharge: method === 'COD' ? COD_HANDLING_FEE : 0,
+            error:
+              payload?.error ||
+              'Unable to calculate live courier shipping rate. Please retry.',
+          });
+          return;
+        }
+
+        const q = payload.data;
+        setShippingQuote({
+          success: true,
+          serviceable: true,
+          codAvailable: q.codAvailable,
+          shippingFee: q.shippingFee,
+          liveCourierRate: q.liveCourierRate,
+          selectedCourierName: q.selectedCourierName,
+          estimatedDate: q.estimatedDate,
+          estimatedDays: q.estimatedDays,
+          isFreeShipping: q.isFreeShipping,
+          codCharge: q.codCharge,
+        });
+      } catch {
+        setShippingQuote({
+          success: false,
+          serviceable: false,
+          codAvailable: false,
+          shippingFee: 0,
+          liveCourierRate: 0,
+          isFreeShipping: baseCartPricing.isFreeShipping,
+          codCharge: method === 'COD' ? COD_HANDLING_FEE : 0,
+          error: 'Network error contacting Shiprocket rate service. Please retry.',
+        });
+      } finally {
+        setQuoteLoading(false);
+      }
+    },
+    [cart, appliedCoupon?.code, baseCartPricing.isFreeShipping]
+  );
+
+  useEffect(() => {
+    if (/^[1-9][0-9]{5}$/.test(formData.pincode.trim()) && cart.length > 0) {
+      void fetchLiveShippingQuote(formData.pincode, formData.paymentMethod);
+    } else {
+      setShippingQuote(null);
+    }
+  }, [formData.pincode, formData.paymentMethod, cart, appliedCoupon?.code, fetchLiveShippingQuote]);
 
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -79,6 +196,17 @@ export default function CheckoutPage() {
       setErrorMessage('Please enter a valid 6-digit postal PIN code.');
       return;
     }
+    if (quoteLoading) {
+      setErrorMessage('Please wait while we calculate live courier serviceability and shipping charges.');
+      return;
+    }
+    if (!shippingQuote || !shippingQuote.success) {
+      setErrorMessage(
+        shippingQuote?.error ||
+          'Delivery rate verification via Shiprocket is required before placing your order. Check your PIN code or click Retry.'
+      );
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -88,6 +216,7 @@ export default function CheckoutPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          idempotencyKey,
           items: cart.map((item) => ({
             productId: item.productId,
             variantId: item.variantId || null,
@@ -170,17 +299,18 @@ export default function CheckoutPage() {
           customerName: formData.fullName,
           customerEmail: formData.email,
           customerPhone: formData.mobile,
-          isMock: rzpData.isMock,
         });
 
         confirmedOrderNumber = paymentResult.orderNumber;
       }
 
+      const finalTotal = Number(data.totalAmount ?? pricing.total);
+
       // Store placed order in local customer history
       const placedOrder = {
         orderNumber: confirmedOrderNumber,
         items: cart,
-        pricing,
+        pricing: { ...pricing, total: finalTotal },
         shippingAddress: formData,
         paymentMethod: formData.paymentMethod,
         paymentStatus: formData.paymentMethod === 'RAZORPAY' ? 'PAID' : 'UNPAID',
@@ -198,10 +328,11 @@ export default function CheckoutPage() {
 
       setOrderSuccess({
         orderNumber: confirmedOrderNumber,
-        totalAmount: pricing.total,
+        totalAmount: finalTotal,
         paymentMethod: formData.paymentMethod,
       });
 
+      setIdempotencyKey(`chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
       clearCart();
     } catch (err: unknown) {
       setErrorMessage((err as Error).message || 'Unable to process order. Please try again.');
@@ -304,7 +435,12 @@ export default function CheckoutPage() {
               Order Summary ({cart.reduce((s, i) => s + i.quantity, 0)} items)
             </span>
             <span className="text-xs text-[#30251F]/70">
-              {pricing.shippingFee === 0 ? 'Complimentary Express Shipping' : `Includes ₹${pricing.shippingFee} shipping`}
+              {pricing.shippingFee === 0
+                ? 'Free shipping above ₹999'
+                : shippingQuote?.success
+                ? `Shipping ₹${pricing.shippingFee}`
+                : 'Enter PIN for live rate'}
+              {pricing.codCharge > 0 ? ` + ₹${pricing.codCharge} COD` : ''}
             </span>
           </div>
           <span className="font-editorial text-lg font-bold text-[#30251F]">
@@ -570,10 +706,10 @@ export default function CheckoutPage() {
                   />
                   <div>
                     <span className="font-semibold text-xs text-[#30251F] block">
-                      Cash on Delivery (COD)
+                      Cash on Delivery (COD) — +₹{COD_HANDLING_FEE} COD Handling Fee
                     </span>
                     <span className="text-[11px] text-[#30251F]/60 block">
-                      Pay cash or scan courier UPI QR upon parcel handover.
+                      Pay cash or scan courier UPI QR upon delivery (additional ₹{COD_HANDLING_FEE} COD charge included in order total).
                     </span>
                   </div>
                 </div>
@@ -629,6 +765,49 @@ export default function CheckoutPage() {
               ))}
             </div>
 
+            {/* Live Shiprocket Delivery Status */}
+            {/^[1-9][0-9]{5}$/.test(formData.pincode) && (
+              <div
+                className={cn(
+                  'p-3 rounded-xl border text-[11px] flex items-start justify-between gap-2',
+                  quoteLoading
+                    ? 'bg-[#FAF7F2] border-[#E9DFD2] text-[#30251F]/70'
+                    : shippingQuote?.success
+                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                )}
+              >
+                <div className="space-y-0.5">
+                  {quoteLoading ? (
+                    <span>Checking live Shiprocket courier availability &amp; rates...</span>
+                  ) : shippingQuote?.success ? (
+                    <>
+                      <span className="font-semibold block">
+                        Courier: {shippingQuote.selectedCourierName || 'Shiprocket Partner'}
+                      </span>
+                      <span className="block opacity-80">
+                        Est. delivery by {shippingQuote.estimatedDate} ({shippingQuote.estimatedDays})
+                      </span>
+                    </>
+                  ) : (
+                    <span>
+                      {shippingQuote?.error || 'Shiprocket rate verification failed for this PIN code.'}
+                    </span>
+                  )}
+                </div>
+                {!quoteLoading && !shippingQuote?.success && (
+                  <button
+                    type="button"
+                    onClick={() => void fetchLiveShippingQuote(formData.pincode, formData.paymentMethod)}
+                    className="inline-flex items-center gap-1 font-bold underline shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Retry</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Calculations */}
             <div className="space-y-2 text-xs text-[#30251F]/80 pt-4 border-t border-[#E9DFD2]">
               <div className="flex justify-between">
@@ -646,11 +825,21 @@ export default function CheckoutPage() {
                 <span className="font-semibold text-[#30251F]">
                   {pricing.shippingFee === 0 ? (
                     <span className="text-emerald-800 font-bold uppercase text-[10px]">Free</span>
-                  ) : (
+                  ) : shippingQuote?.success ? (
                     formatPrice(pricing.shippingFee)
+                  ) : (
+                    <span className="text-[#30251F]/50 italic text-[11px]">
+                      {quoteLoading ? 'Calculating...' : 'Pending PIN quote'}
+                    </span>
                   )}
                 </span>
               </div>
+              {pricing.codCharge > 0 && (
+                <div className="flex justify-between">
+                  <span>COD Handling Charge</span>
+                  <span className="font-semibold text-[#30251F]">+{formatPrice(pricing.codCharge)}</span>
+                </div>
+              )}
               <div className="flex justify-between pt-3 border-t border-[#E9DFD2] text-base font-bold text-[#30251F]">
                 <span>Total Payable</span>
                 <span className="text-lg text-[#B97852]">{formatPrice(pricing.total)}</span>
@@ -669,13 +858,14 @@ export default function CheckoutPage() {
               variant="primary"
               size="lg"
               isLoading={isSubmitting}
+              disabled={quoteLoading || (!shippingQuote?.success && /^[1-9][0-9]{5}$/.test(formData.pincode))}
               className="w-full flex items-center justify-center gap-2 rounded-xl"
             >
               <Lock className="w-4 h-4 text-[#C99A68]" />
               <span>
                 {formData.paymentMethod === 'RAZORPAY'
                   ? `Pay ${formatPrice(pricing.total)} via Razorpay`
-                  : `Confirm Cash on Delivery Order`}
+                  : `Confirm COD Order (${formatPrice(pricing.total)})`}
               </span>
             </Button>
 

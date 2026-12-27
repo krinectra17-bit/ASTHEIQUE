@@ -7,7 +7,6 @@ export interface RazorpayCheckoutOptions {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
-  isMock?: boolean;
 }
 
 export interface PaymentSuccessResult {
@@ -17,7 +16,7 @@ export interface PaymentSuccessResult {
 }
 
 /**
- * Dynamically loads the official Razorpay standard checkout script
+ * Dynamically loads the official Razorpay Standard Checkout script.
  */
 function loadRazorpayScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -32,50 +31,43 @@ function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
+async function notifyPaymentOutcome(payload: {
+  orderId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  status: 'FAILED' | 'CANCELLED';
+  reason?: string;
+}) {
+  try {
+    await fetch('/api/payments/razorpay/fail', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Non-blocking error notification
+  }
+}
+
 /**
- * Mounts and opens the Razorpay checkout payment modal
+ * Mounts and opens the official Razorpay Standard Checkout payment modal.
+ * Never simulates payment success on the client.
  */
 export async function openRazorpayCheckout(
   options: RazorpayCheckoutOptions
 ): Promise<PaymentSuccessResult> {
-  // If in mock mode or test preview, simulate successful payment after a brief realistic delay
-  if (options.isMock || options.razorpayOrderId.startsWith('order_mock_')) {
-    await new Promise((r) => setTimeout(r, 1200));
-
-    const mockPaymentId = `pay_mock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const mockSig = `sig_mock_${Math.random().toString(36).slice(2, 12)}`;
-
-    // Call verify endpoint
-    const res = await fetch('/api/payments/razorpay/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        orderId: options.orderId,
-        razorpayOrderId: options.razorpayOrderId,
-        razorpayPaymentId: mockPaymentId,
-        razorpaySignature: mockSig,
-      }),
-    });
-
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      throw new Error(data.error || 'Payment verification failed');
-    }
-
-    return {
-      orderNumber: data.orderNumber || options.orderNumber,
-      orderId: data.orderId || options.orderId,
-      paymentId: mockPaymentId,
-    };
+  if (!options.keyId || !options.razorpayOrderId) {
+    throw new Error('Razorpay payment session could not be initialized.');
   }
 
-  // Load official script
   const isLoaded = await loadRazorpayScript();
   if (!isLoaded) {
     throw new Error('Unable to load Razorpay payment gateway SDK. Please check your connection.');
   }
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+
     const rzpOptions = {
       key: options.keyId,
       amount: options.amount,
@@ -90,16 +82,25 @@ export async function openRazorpayCheckout(
         contact: options.customerPhone,
       },
       theme: {
-        color: '#30251F', // Espresso Brown
+        color: '#30251F',
       },
       modal: {
-        ondismiss: () => {
-          reject(new Error('Payment was cancelled by the customer.'));
+        ondismiss: async () => {
+          if (settled) return;
+          settled = true;
+          await notifyPaymentOutcome({
+            orderId: options.orderId,
+            razorpayOrderId: options.razorpayOrderId,
+            status: 'CANCELLED',
+            reason: 'Customer dismissed Razorpay payment modal',
+          });
+          reject(new Error('Payment was cancelled. Your bag items have been released.'));
         },
       },
       handler: async (response: any) => {
+        if (settled) return;
+        settled = true;
         try {
-          // Verify cryptographic signature on the backend
           const verifyRes = await fetch('/api/payments/razorpay/verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -128,8 +129,18 @@ export async function openRazorpayCheckout(
     };
 
     const rzp = new (window as any).Razorpay(rzpOptions);
-    rzp.on('payment.failed', (resp: any) => {
-      reject(new Error(resp.error?.description || 'Payment transaction failed'));
+    rzp.on('payment.failed', async (resp: any) => {
+      if (settled) return;
+      settled = true;
+      const reason = resp?.error?.description || 'Payment transaction failed';
+      await notifyPaymentOutcome({
+        orderId: options.orderId,
+        razorpayOrderId: options.razorpayOrderId,
+        razorpayPaymentId: resp?.error?.metadata?.payment_id,
+        status: 'FAILED',
+        reason,
+      });
+      reject(new Error(reason));
     });
     rzp.open();
   });

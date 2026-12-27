@@ -16,16 +16,19 @@ async function runRazorpayVerification() {
   console.log(`   RAZORPAY_KEY_SECRET: ${keySecret ? 'Configured' : 'NOT CONFIGURED (Awaiting merchant keys)'}`);
   console.log(`   RAZORPAY_WEBHOOK_SECRET: ${webhookSecret ? 'Configured' : 'NOT CONFIGURED (Awaiting merchant keys)'}`);
 
-  // Test Order Creation
-  console.log('\n2. Testing Order Creation (Internal Service):');
-  const order = await createRazorpayOrder({
-    amount: 2499,
-    receipt: 'rec_test_' + Date.now(),
-    notes: { customer: 'Test User', brand: 'AESTHIQUE' }
-  });
-  console.log(`   Generated Order ID: ${order.id}`);
-  console.log(`   Amount: ${order.amount} paise (₹${order.amount / 100})`);
-  console.log(`   Is Mock Fallback: ${order.isMock ?? false}`);
+  // Test Order Creation (Must fail closed cleanly when credentials are missing)
+  console.log('\n2. Testing Order Creation (Fail-Closed Service):');
+  try {
+    const order = await createRazorpayOrder({
+      amount: 2499,
+      receipt: 'rec_test_' + Date.now(),
+      notes: { customer: 'Test User', brand: 'AESTHIQUE' },
+    });
+    console.log(`   Generated Order ID: ${order.id}`);
+    console.log(`   Amount: ${order.amount} paise (₹${order.amount / 100})`);
+  } catch (err: any) {
+    console.log(`   Unconfigured Rejection (Expected): ${err?.message}`);
+  }
 
   // Test Cryptographic Verification with synthetic secret
   console.log('\n3. Testing HMAC-SHA256 Cryptographic Signature Verification:');

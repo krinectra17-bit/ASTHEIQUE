@@ -1,8 +1,13 @@
-import { calculateCartPricing, SHIPPING_FREE_THRESHOLD, STANDARD_SHIPPING_FEE } from '../src/lib/pricing/engine';
+import {
+  calculateCartPricing,
+  SHIPPING_FREE_THRESHOLD,
+  STANDARD_SHIPPING_FEE,
+  COD_HANDLING_FEE,
+} from '../src/lib/pricing/engine';
 import { validateCoupon } from '../src/lib/coupons/service';
 import { checkStockAvailability, reserveStock, releaseStock, commitStock } from '../src/lib/inventory/service';
-import { verifyPaymentSignature } from '../src/lib/razorpay/client';
-import { checkPincodeServiceability } from '../src/lib/shiprocket/client';
+import { verifyPaymentSignature, verifyWebhookSignature } from '../src/lib/razorpay/client';
+import { checkPincodeServiceability, createShipment } from '../src/lib/shiprocket/client';
 import { createOrder, localOrdersStore } from '../src/lib/checkout/service';
 import {
   encodeColorVariantName,
@@ -111,6 +116,29 @@ async function runTestSuite() {
     `Per-product inclusive GST calculated accurately across rates (5% + 12% = ₹${pricingAboveThreshold.taxAmount})`
   );
 
+  // Test 1.4: COD ₹50 handling charge + live Shiprocket rate <= ₹999 vs Free > ₹999
+  const codUnderThreshold = calculateCartPricing([mockItemA], null, {
+    paymentMethod: 'COD',
+    liveShippingRate: 88,
+  });
+  assert(
+    codUnderThreshold.shippingFee === 88 &&
+      codUnderThreshold.codCharge === COD_HANDLING_FEE &&
+      codUnderThreshold.total === 700 + 88 + 50,
+    'COD below ₹999 applies live Shiprocket rate (₹88) + ₹50 COD charge'
+  );
+
+  const codAboveThreshold = calculateCartPricing([mockItemA, mockItemB], null, {
+    paymentMethod: 'COD',
+    liveShippingRate: 88,
+  });
+  assert(
+    codAboveThreshold.shippingFee === 0 &&
+      codAboveThreshold.codCharge === COD_HANDLING_FEE &&
+      codAboveThreshold.total === 1820 + 50,
+    'COD above ₹999 gives free shipping (₹0) while still applying ₹50 COD charge'
+  );
+
   // ------------------------------------------------------------------
   // SUITE 2: Coupon Engine & Validation
   // ------------------------------------------------------------------
@@ -206,22 +234,35 @@ async function runTestSuite() {
   // ------------------------------------------------------------------
   // SUITE 4: Razorpay Cryptographic HMAC-SHA256 Signature Verification
   // ------------------------------------------------------------------
-  console.log('\nSUITE 4: Razorpay Payment Verification Security');
+  console.log('\nSUITE 4: Razorpay Payment Verification Security (Fail-Closed)');
 
-  // Test 4.1: Development mock mode signature
-  const mockSigValid = verifyPaymentSignature({
+  const savedRzpSecret = process.env.RAZORPAY_KEY_SECRET;
+  const savedWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  delete process.env.RAZORPAY_KEY_SECRET;
+  delete process.env.RAZORPAY_WEBHOOK_SECRET;
+
+  // Test 4.1: Strict fail-closed rejection when secret is absent (NO mock bypass!)
+  const unconfiguredSigValid = verifyPaymentSignature({
     razorpayOrderId: 'order_mock_12345',
     razorpayPaymentId: 'pay_mock_12345',
     razorpaySignature: 'sig_mock_12345',
   });
   assert(
-    mockSigValid === true,
-    'Mock development order signatures safely verified in test environment'
+    unconfiguredSigValid === false,
+    'Missing RAZORPAY_KEY_SECRET strictly fails closed (no mock bypass allowed)'
   );
 
-  // Test 4.2: Real HMAC-SHA256 calculation
+  const unconfiguredWebhookValid = verifyWebhookSignature('{"event":"payment.captured"}', 'sig');
+  assert(
+    unconfiguredWebhookValid === false,
+    'Missing RAZORPAY_WEBHOOK_SECRET strictly fails closed'
+  );
+
+  // Test 4.2: Real HMAC-SHA256 calculation & timingSafeEqual
   const testSecret = 'secret_test_key_123';
+  const testWhSecret = 'whsec_test_key_456';
   process.env.RAZORPAY_KEY_SECRET = testSecret;
+  process.env.RAZORPAY_WEBHOOK_SECRET = testWhSecret;
 
   const validOrderId = 'order_live_998811';
   const validPaymentId = 'pay_live_772211';
@@ -230,50 +271,100 @@ async function runTestSuite() {
     .update(`${validOrderId}|${validPaymentId}`)
     .digest('hex');
 
-  const liveSigValid = verifyPaymentSignature({
-    razorpayOrderId: validOrderId,
-    razorpayPaymentId: validPaymentId,
-    razorpaySignature: expectedSig,
-  });
   assert(
-    liveSigValid === true,
-    'Valid HMAC-SHA256 signature authenticates successfully'
+    verifyPaymentSignature({
+      razorpayOrderId: validOrderId,
+      razorpayPaymentId: validPaymentId,
+      razorpaySignature: expectedSig,
+    }) === true,
+    'Valid HMAC-SHA256 payment signature authenticates successfully'
   );
 
-  const tamperedSigValid = verifyPaymentSignature({
-    razorpayOrderId: validOrderId,
-    razorpayPaymentId: validPaymentId,
-    razorpaySignature: 'tampered_or_fraudulent_signature',
-  });
   assert(
-    tamperedSigValid === false,
-    'Tampered or forged signature strictly rejected'
+    verifyPaymentSignature({
+      razorpayOrderId: validOrderId,
+      razorpayPaymentId: validPaymentId,
+      razorpaySignature: 'tampered_or_fraudulent_signature',
+    }) === false,
+    'Tampered or forged payment signature strictly rejected'
   );
+
+  const sampleRawWebhook = '{"event":"payment.captured","payload":{}}';
+  const validWhSig = crypto
+    .createHmac('sha256', testWhSecret)
+    .update(sampleRawWebhook)
+    .digest('hex');
+  assert(
+    verifyWebhookSignature(sampleRawWebhook, validWhSig) === true &&
+      verifyWebhookSignature(sampleRawWebhook, 'invalid_webhook_sig') === false,
+    'Raw-body HMAC-SHA256 webhook verification passes valid signatures and rejects forged ones'
+  );
+
+  if (savedRzpSecret) process.env.RAZORPAY_KEY_SECRET = savedRzpSecret;
+  else delete process.env.RAZORPAY_KEY_SECRET;
+  if (savedWebhookSecret) process.env.RAZORPAY_WEBHOOK_SECRET = savedWebhookSecret;
+  else delete process.env.RAZORPAY_WEBHOOK_SECRET;
 
   // ------------------------------------------------------------------
-  // SUITE 5: Shiprocket Pincode Serviceability & Logistics
+  // SUITE 5: Shiprocket Fail-Closed Logistics & No Fake Rates / AWBs
   // ------------------------------------------------------------------
-  console.log('\nSUITE 5: Shiprocket Logistics & Courier Serviceability');
+  console.log('\nSUITE 5: Shiprocket Fail-Closed Logistics & Rate Safety');
 
-  const delhiPincode = await checkPincodeServiceability('110001');
+  const savedSrEmail = process.env.SHIPROCKET_EMAIL;
+  const savedSrPass = process.env.SHIPROCKET_PASSWORD;
+  delete process.env.SHIPROCKET_EMAIL;
+  delete process.env.SHIPROCKET_PASSWORD;
+
+  let srRateRejected = false;
+  try {
+    await checkPincodeServiceability('110001');
+  } catch {
+    srRateRejected = true;
+  }
   assert(
-    delhiPincode.serviceable === true,
-    'Delhi NCR (110001) recognized as high-speed delivery zone'
-  );
-  assert(
-    delhiPincode.couriers.length > 0,
-    'Express courier options allocated (Blue Dart, Delhivery, etc.)'
+    srRateRejected === true,
+    'Shiprocket rate check fails cleanly when credentials are missing (zero fake shipping rates)'
   );
 
-  const mumbaiPincode = await checkPincodeServiceability('400001');
+  let srAwbRejected = false;
+  try {
+    await createShipment({
+      orderId: 'ord_test',
+      orderNumber: 'AES-TEST-1',
+      orderDate: new Date().toISOString(),
+      billingAddress: {
+        fullName: 'Test',
+        email: 't@example.com',
+        phone: '9876543210',
+        address: '12 Rose St',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      },
+      shippingAddress: {
+        fullName: 'Test',
+        email: 't@example.com',
+        phone: '9876543210',
+        address: '12 Rose St',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      },
+      orderItems: [{ name: 'Item', sku: 'SKU-1', units: 1, sellingPrice: 500 }],
+      paymentMethod: 'COD',
+      subtotal: 500,
+      total: 550,
+    });
+  } catch {
+    srAwbRejected = true;
+  }
   assert(
-    mumbaiPincode.serviceable === true,
-    'Mumbai (400001) verified for Western hub transit'
+    srAwbRejected === true,
+    'Shiprocket booking fails cleanly without creating fake AWBs'
   );
-  assert(
-    mumbaiPincode.codAvailable === true,
-    'Cash on Delivery supported across metropolitan hubs'
-  );
+
+  if (savedSrEmail) process.env.SHIPROCKET_EMAIL = savedSrEmail;
+  if (savedSrPass) process.env.SHIPROCKET_PASSWORD = savedSrPass;
 
   // ------------------------------------------------------------------
   // SUITE 6: Colour & Size Variants & Order Persistence
@@ -323,6 +414,29 @@ async function runTestSuite() {
     'Selected Colour & Size format cleanly for Cart, Checkout, and Order Details'
   );
 
+  const mockRateLookup = async () => ({
+    serviceable: true,
+    pincode: '302001',
+    city: 'Jaipur',
+    state: 'Rajasthan',
+    estimatedDays: '3 business days',
+    estimatedDate: 'Tue, 30 Dec',
+    codAvailable: true,
+    selectedCourierId: 101,
+    selectedCourierName: 'Blue Dart Air',
+    shippingRate: 79,
+    couriers: [
+      {
+        courierCompanyId: 101,
+        courierName: 'Blue Dart Air',
+        rate: 79,
+        codCharges: 0,
+        estimatedDays: 3,
+        cod: true,
+      },
+    ],
+  });
+
   // Confirm missing/invalid variant on variant-enabled product is strictly rejected
   const rejectedOrderRes = await createOrder({
     items: [
@@ -333,6 +447,7 @@ async function runTestSuite() {
         quantity: 1,
       },
     ],
+    __testRateLookupFn: mockRateLookup,
     shippingAddress: {
       id: 'addr-test',
       fullName: 'Test Customer',
@@ -368,8 +483,51 @@ async function runTestSuite() {
     'Order strictly rejects unconfigured or missing required variant selection'
   );
 
-  // Confirm valid Colour + Size persists into saved Order & OrderItem
+  // Confirm checkout fails cleanly when Shiprocket fails (never fabricates shipping rate)
+  const failedShiprocketRes = await createOrder({
+    items: [{ productId: 'prod-2', quantity: 1 }],
+    __testRateLookupFn: async () => {
+      throw new Error('Shiprocket API unavailable');
+    },
+    shippingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    billingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    paymentMethod: 'RAZORPAY',
+    customerEmail: 'fail-rate@example.com',
+    customerPhone: '9876543210',
+  });
+  assert(
+    failedShiprocketRes.success === false,
+    'Order creation aborts cleanly when live Shiprocket rate lookup fails'
+  );
+
+  // Confirm valid Colour + Size + COD ₹50 fee + Idempotency Key deduplication
+  const idemKey = `idem_test_${Date.now()}`;
   const orderRes = await createOrder({
+    idempotencyKey: idemKey,
     items: [
       {
         productId: 'prod-1',
@@ -379,6 +537,7 @@ async function runTestSuite() {
         quantity: 1,
       },
     ],
+    __testRateLookupFn: mockRateLookup,
     shippingAddress: {
       id: 'addr-test',
       fullName: 'Test Customer',
@@ -410,9 +569,50 @@ async function runTestSuite() {
     customerPhone: '9876543210',
   });
   const savedVariantOrder = orderRes.orderNumber ? localOrdersStore.get(orderRes.orderNumber) : null;
+  const dupOrderRes = await createOrder({
+    idempotencyKey: idemKey,
+    items: [{ productId: 'prod-1', quantity: 1 }],
+    __testRateLookupFn: mockRateLookup,
+    shippingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    billingAddress: {
+      id: 'addr-test',
+      fullName: 'Test Customer',
+      mobile: '9876543210',
+      houseNumber: '12A',
+      street: 'Rose Street',
+      city: 'Jaipur',
+      state: 'Rajasthan',
+      pincode: '302001',
+      addressType: 'home',
+      isDefaultShipping: true,
+      isDefaultBilling: true,
+    },
+    paymentMethod: 'COD',
+    customerEmail: 'variant-test@example.com',
+    customerPhone: '9876543210',
+  });
   assert(
-    Boolean(orderRes.success && savedVariantOrder?.items?.[0]?.variantName === 'Colour: Ivory Cream • Size: M'),
-    'Checkout order flow persists exact selected Colour & Size onto order items'
+    Boolean(
+      orderRes.success &&
+        savedVariantOrder?.items?.[0]?.variantName === 'Colour: Ivory Cream • Size: M' &&
+        savedVariantOrder?.codCharge === 50 &&
+        savedVariantOrder?.paymentStatus === 'UNPAID' &&
+        dupOrderRes.deduplicated === true &&
+        dupOrderRes.orderNumber === orderRes.orderNumber
+    ),
+    'Order persists Colour & Size, ₹50 COD charge, keeps COD UNPAID, and deduplicates idempotency key'
   );
 
   // ------------------------------------------------------------------

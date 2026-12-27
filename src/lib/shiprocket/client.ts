@@ -12,7 +12,19 @@ export interface ServiceabilityResult {
   estimatedDays: string;
   estimatedDate: string;
   codAvailable: boolean;
-  couriers: string[];
+  selectedCourierId?: number;
+  selectedCourierName?: string;
+  shippingRate: number;
+  codCharges?: number;
+  couriers: Array<{
+    courierCompanyId: number;
+    courierName: string;
+    rate: number;
+    codCharges: number;
+    estimatedDays: number;
+    cod: boolean;
+  }>;
+  error?: string;
 }
 
 export interface CreateShipmentParams {
@@ -53,17 +65,24 @@ export interface CreateShipmentParams {
   breadth?: number;
   height?: number;
   weightInKg?: number;
+  preferredCourierId?: number;
 }
 
 export interface ShipmentResult {
+  shiprocketOrderId: string;
   shipmentId: string;
   orderId: string;
   awbCode: string;
   courierName: string;
   status: string;
-  trackingUrl: string;
+  pickupStatus: string;
+  pickupTokenNumber?: string;
+  pickupScheduledDate?: string;
+  pickupError?: string;
   labelUrl?: string;
   manifestUrl?: string;
+  trackingUrl: string;
+  rawResponse?: any;
 }
 
 export interface TrackingScan {
@@ -82,137 +101,209 @@ export interface TrackingResult {
   scans: TrackingScan[];
 }
 
-// In-memory token cache (Shiprocket tokens remain valid for 10 days)
+// In-memory token cache (Shiprocket JWT tokens typically remain valid up to 10 days)
 let cachedToken: string | null = null;
 let tokenExpiresAt: number = 0;
 
 const DEFAULT_BASE_URL = 'https://apiv2.shiprocket.in/v1/external';
 
-/**
- * Retrieves valid Shiprocket JWT authentication token
- */
-export async function getShiprocketToken(): Promise<string | null> {
-  const email = process.env.SHIPROCKET_EMAIL;
-  const password = process.env.SHIPROCKET_PASSWORD;
-  const baseUrl = process.env.SHIPROCKET_BASE_URL || DEFAULT_BASE_URL;
-
-  if (!email || !password || email.includes('your_') || password.includes('your_')) {
-    return null;
-  }
-
-  // Return cached token if valid (buffer by 1 hour)
-  if (cachedToken && Date.now() < tokenExpiresAt - 3600000) {
-    return cachedToken;
-  }
-
-  try {
-    const res = await fetch(`${baseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-
-    if (!res.ok) return null;
-
-    const data = await res.json();
-    if (data.token) {
-      cachedToken = data.token;
-      tokenExpiresAt = Date.now() + 10 * 86400000; // 10 days
-      return cachedToken;
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
+export function isShiprocketConfigured(): boolean {
+  const email = process.env.SHIPROCKET_EMAIL?.trim();
+  const password = process.env.SHIPROCKET_PASSWORD?.trim();
+  return Boolean(
+    email &&
+      password &&
+      !email.includes('your_') &&
+      !password.includes('your_')
+  );
 }
 
 /**
- * Checks real-time pincode serviceability and estimated delivery times
+ * Safety guard preventing live courier dispatches from ever running inside test suites or safe preview runs.
  */
-export async function checkPincodeServiceability(
-  deliveryPincode: string,
-  pickupPincode = '110020' // AESTHIQUE New Delhi Central Studio & Fulfillment Hub
-): Promise<ServiceabilityResult> {
-  const token = await getShiprocketToken();
-  const clean = deliveryPincode.trim();
+export function isShiprocketBookingBlockedForTesting(): boolean {
+  return (
+    process.env.SHIPROCKET_TEST_SAFE_MODE === 'true' ||
+    process.env.NODE_ENV === 'test' ||
+    Boolean(process.env.VITEST) ||
+    Boolean(process.env.JEST_WORKER_ID)
+  );
+}
 
-  if (token) {
-    try {
-      const baseUrl = process.env.SHIPROCKET_BASE_URL || DEFAULT_BASE_URL;
-      const url = `${baseUrl}/courier/serviceability/?pickup_postcode=${pickupPincode}&delivery_postcode=${clean}&weight=0.8&cod=1`;
+export function getShiprocketPickupConfig(): {
+  pickupLocation: string;
+  pickupPincode: string;
+} {
+  return {
+    pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION?.trim() || 'Primary Studio Hub',
+    pickupPincode: process.env.SHIPROCKET_PICKUP_PINCODE?.trim() || '110020',
+  };
+}
 
-      const res = await fetch(url, {
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      });
+export function invalidateShiprocketTokenCache(): void {
+  cachedToken = null;
+  tokenExpiresAt = 0;
+}
 
-      if (res.ok) {
-        const data = await res.json();
-        const availableCouriers = data.data?.available_courier_companies || [];
+/**
+ * Retrieves and caches a valid Shiprocket JWT authentication token.
+ * Automatically renews before expiration. Never exposes credentials to client.
+ */
+export async function getShiprocketToken(forceRefresh = false): Promise<string> {
+  const email = process.env.SHIPROCKET_EMAIL?.trim();
+  const password = process.env.SHIPROCKET_PASSWORD?.trim();
+  const baseUrl = process.env.SHIPROCKET_BASE_URL?.trim() || DEFAULT_BASE_URL;
 
-        if (availableCouriers.length > 0) {
-          const fastest = availableCouriers[0];
-          return {
-            serviceable: true,
-            pincode: clean,
-            city: fastest.city || 'Serviceable City',
-            state: fastest.state || 'India',
-            estimatedDays: `${fastest.estimated_delivery_days || 3} business days`,
-            estimatedDate: new Date(Date.now() + (fastest.estimated_delivery_days || 3) * 86400000).toLocaleDateString('en-IN', {
-              weekday: 'short',
-              day: 'numeric',
-              month: 'short',
-            }),
-            codAvailable: Boolean(fastest.cod === 1),
-            couriers: availableCouriers.slice(0, 4).map((c: any) => c.courier_name),
-          };
-        }
-      }
-    } catch {
-      // Fall through to regional logistics mapper
-    }
+  if (!email || !password || email.includes('your_') || password.includes('your_')) {
+    throw new Error(
+      'Shiprocket credentials are not configured on the server (SHIPROCKET_EMAIL / SHIPROCKET_PASSWORD).'
+    );
   }
 
-  // Resilient Indian postal logistics model (Pan-India mapping)
-  const prefix = clean.substring(0, 2);
-  let region = 'Standard Domestic Region';
-  let days = 4;
-  let state = 'India';
-
-  if (['11', '12', '13', '20'].includes(prefix)) {
-    region = 'Delhi NCR / Northern Capital Hub';
-    state = prefix === '11' ? 'Delhi' : prefix === '12' ? 'Haryana' : 'Uttar Pradesh';
-    days = 2;
-  } else if (['40', '41', '42'].includes(prefix)) {
-    region = 'Mumbai Metropolitan / Western Hub';
-    state = 'Maharashtra';
-    days = 3;
-  } else if (['56', '57'].includes(prefix)) {
-    region = 'Bengaluru Urban Hub';
-    state = 'Karnataka';
-    days = 3;
-  } else if (['60', '61', '62'].includes(prefix)) {
-    region = 'Chennai / Tamil Nadu Hub';
-    state = 'Tamil Nadu';
-    days = 3;
-  } else if (['50', '51', '52'].includes(prefix)) {
-    region = 'Hyderabad / Deccan Hub';
-    state = 'Telangana';
-    days = 3;
-  } else if (['70', '71', '72'].includes(prefix)) {
-    region = 'Kolkata / Eastern Gateway';
-    state = 'West Bengal';
-    days = 4;
-  } else if (['38', '39'].includes(prefix)) {
-    region = 'Ahmedabad / Gujarat Belt';
-    state = 'Gujarat';
-    days = 3;
+  if (!forceRefresh && cachedToken && Date.now() < tokenExpiresAt - 3600000) {
+    return cachedToken;
   }
 
-  const estDate = new Date(Date.now() + days * 86400000).toLocaleDateString('en-IN', {
+  const res = await fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(
+      `Shiprocket authentication failed (${res.status}): ${errText || 'Check credentials'}`
+    );
+  }
+
+  const data = await res.json();
+  if (!data?.token) {
+    throw new Error('Shiprocket authentication succeeded without returning a JWT token.');
+  }
+
+  const token = String(data.token);
+  cachedToken = token;
+  // Renew automatically prior to 10-day window (230h TTL cache)
+  tokenExpiresAt = Date.now() + 9 * 86400000;
+  return token;
+}
+
+async function shiprocketFetch(
+  path: string,
+  options: RequestInit = {},
+  retryOnAuth = true
+): Promise<Response> {
+  const baseUrl = process.env.SHIPROCKET_BASE_URL?.trim() || DEFAULT_BASE_URL;
+  const token = await getShiprocketToken(false);
+
+  const res = await fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (res.status === 401 && retryOnAuth) {
+    invalidateShiprocketTokenCache();
+    const freshToken = await getShiprocketToken(true);
+    return fetch(`${baseUrl}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+        Authorization: `Bearer ${freshToken}`,
+      },
+    });
+  }
+
+  return res;
+}
+
+/**
+ * Checks live courier serviceability, COD eligibility, and live Shiprocket shipping rates.
+ * Throws cleanly when Shiprocket API fails or credentials are missing — NEVER returns fake rates.
+ */
+export async function checkLiveCourierServiceability(params: {
+  deliveryPincode: string;
+  weightInKg: number;
+  isCod: boolean;
+  lengthCm?: number;
+  breadthCm?: number;
+  heightCm?: number;
+}): Promise<ServiceabilityResult> {
+  const cleanPincode = params.deliveryPincode.trim();
+  if (!/^[1-9][0-9]{5}$/.test(cleanPincode)) {
+    throw new Error('Please enter a valid 6-digit Indian delivery PIN code.');
+  }
+
+  const { pickupPincode } = getShiprocketPickupConfig();
+  const safeWeight = Math.max(0.5, Math.round(params.weightInKg * 100) / 100);
+
+  const query = new URLSearchParams({
+    pickup_postcode: pickupPincode,
+    delivery_postcode: cleanPincode,
+    weight: String(safeWeight),
+    cod: params.isCod ? '1' : '0',
+  });
+  if (params.lengthCm) query.set('length', String(Math.max(1, Math.round(params.lengthCm))));
+  if (params.breadthCm) query.set('breadth', String(Math.max(1, Math.round(params.breadthCm))));
+  if (params.heightCm) query.set('height', String(Math.max(1, Math.round(params.heightCm))));
+
+  const res = await shiprocketFetch(`/courier/serviceability/?${query.toString()}`, {
+    method: 'GET',
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    throw new Error(
+      `Shiprocket rate serviceability failed (${res.status}): ${errBody || 'API unreachable'}`
+    );
+  }
+
+  const data = await res.json();
+  const rawCouriers: any[] = data?.data?.available_courier_companies || [];
+
+  const eligibleCouriers = rawCouriers
+    .filter((c) => !params.isCod || Number(c.cod) === 1)
+    .map((c) => ({
+      courierCompanyId: Number(c.courier_company_id),
+      courierName: String(c.courier_name || 'Courier Partner'),
+      rate: Number(c.rate ?? c.freight_charge ?? 0),
+      codCharges: Number(c.cod_charges ?? 0),
+      estimatedDays: Number(c.estimated_delivery_days || 4),
+      cod: Number(c.cod) === 1,
+    }))
+    .filter((c) => Number.isFinite(c.rate) && c.rate >= 0);
+
+  if (eligibleCouriers.length === 0) {
+    return {
+      serviceable: false,
+      pincode: cleanPincode,
+      city: '',
+      state: '',
+      estimatedDays: '',
+      estimatedDate: '',
+      codAvailable: false,
+      shippingRate: 0,
+      couriers: [],
+      error: params.isCod
+        ? `Cash on Delivery is unavailable for PIN code ${cleanPincode}. Please try prepaid checkout or another pincode.`
+        : `Delivery is currently unavailable to PIN code ${cleanPincode}.`,
+    };
+  }
+
+  // Automatic optimal courier selection: Shiprocket recommended ID first, else lowest freight rate
+  const recommendedId = Number(data?.data?.recommended_courier_company_id || 0);
+  const sorted = [...eligibleCouriers].sort((a, b) => a.rate - b.rate);
+  const chosen =
+    eligibleCouriers.find((c) => c.courierCompanyId === recommendedId) || sorted[0];
+
+  const firstRaw = rawCouriers[0] || {};
+  const estDays = Math.max(1, chosen.estimatedDays);
+  const estDate = new Date(Date.now() + estDays * 86400000).toLocaleDateString('en-IN', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -220,187 +311,222 @@ export async function checkPincodeServiceability(
 
   return {
     serviceable: true,
-    pincode: clean,
-    city: region,
-    state,
-    estimatedDays: `${days} - ${days + 1} business days`,
+    pincode: cleanPincode,
+    city: String(firstRaw.city || 'Serviceable Hub'),
+    state: String(firstRaw.state || 'India'),
+    estimatedDays: `${estDays} business day${estDays > 1 ? 's' : ''}`,
     estimatedDate: estDate,
-    codAvailable: true,
-    couriers: ['Blue Dart Air Express', 'Delhivery Surface', 'Shiprocket Xpressbees', 'Shadowfax Prime'],
+    codAvailable: chosen.cod,
+    selectedCourierId: chosen.courierCompanyId,
+    selectedCourierName: chosen.courierName,
+    shippingRate: Math.round(chosen.rate),
+    codCharges: Math.round(chosen.codCharges),
+    couriers: sorted.slice(0, 6),
   };
 }
 
 /**
- * Creates an ad-hoc shipment and assigns AWB in Shiprocket
+ * Backward-compatible pincode serviceability helper built directly on live Shiprocket API.
+ */
+export async function checkPincodeServiceability(
+  deliveryPincode: string,
+  _pickupPincode?: string
+): Promise<ServiceabilityResult> {
+  return checkLiveCourierServiceability({
+    deliveryPincode,
+    weightInKg: 0.5,
+    isCod: true,
+  });
+}
+
+/**
+ * Creates a Shiprocket order, selects/assigns AWB, schedules pickup, and fetches shipping label.
+ * Fails closed without generating synthetic AWBs; blocked automatically in test-safe mode.
  */
 export async function createShipment(
   params: CreateShipmentParams
 ): Promise<ShipmentResult> {
-  const token = await getShiprocketToken();
-
-  if (token) {
-    try {
-      const baseUrl = process.env.SHIPROCKET_BASE_URL || DEFAULT_BASE_URL;
-
-      // 1. Create order in Shiprocket
-      const orderPayload = {
-        order_id: params.orderNumber,
-        order_date: params.orderDate,
-        pickup_location: params.pickupLocation || 'Primary Studio Hub',
-        billing_customer_name: params.billingAddress.fullName,
-        billing_last_name: '',
-        billing_address: params.billingAddress.address,
-        billing_city: params.billingAddress.city,
-        billing_pincode: params.billingAddress.pincode,
-        billing_state: params.billingAddress.state,
-        billing_country: 'India',
-        billing_email: params.billingAddress.email,
-        billing_phone: params.billingAddress.phone,
-        shipping_is_billing: true,
-        order_items: params.orderItems.map((item) => ({
-          name: item.name,
-          sku: item.sku,
-          units: item.units,
-          selling_price: item.sellingPrice,
-          discount: item.discount || 0,
-          tax: item.tax || 0,
-        })),
-        payment_method: params.paymentMethod,
-        sub_total: params.subtotal,
-        length: params.length || 15,
-        breadth: params.breadth || 12,
-        height: params.height || 10,
-        weight: params.weightInKg || 0.8,
-      };
-
-      const orderRes = await fetch(`${baseUrl}/orders/create/adhoc`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(orderPayload),
-      });
-
-      if (orderRes.ok) {
-        const orderData = await orderRes.json();
-        const shipmentId = orderData.shipment_id?.toString() || orderData.order_id?.toString();
-
-        // 2. Assign AWB
-        const awbRes = await fetch(`${baseUrl}/courier/assign/awb`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ shipment_id: shipmentId }),
-        });
-
-        if (awbRes.ok) {
-          const awbData = await awbRes.json();
-          const awbCode = awbData.response?.data?.awb_code || `SR-${Math.floor(10000000 + Math.random() * 90000000)}IN`;
-          const courier = awbData.response?.data?.courier_name || 'Blue Dart Air Express';
-
-          return {
-            shipmentId,
-            orderId: params.orderId,
-            awbCode,
-            courierName: courier,
-            status: 'MANIFEST_GENERATED',
-            trackingUrl: `https://shiprocket.co/tracking/${awbCode}`,
-          };
-        }
-      }
-    } catch {
-      // Fall through to mock shipment
-    }
+  if (isShiprocketBookingBlockedForTesting()) {
+    throw new Error(
+      'Real Shiprocket courier booking is disabled in automated test / safe mode (SHIPROCKET_TEST_SAFE_MODE).'
+    );
   }
 
-  // Graceful development mode shipment generation
-  const randomAwb = `SR-${Math.floor(10000000 + Math.random() * 90000000)}IN`;
-  const mockShipmentId = `shp_${Date.now()}`;
+  const { pickupLocation } = getShiprocketPickupConfig();
+  const orderPayload = {
+    order_id: params.orderNumber,
+    order_date: params.orderDate.slice(0, 19).replace('T', ' '),
+    pickup_location: params.pickupLocation || pickupLocation,
+    billing_customer_name: params.billingAddress.fullName,
+    billing_last_name: '',
+    billing_address: params.billingAddress.address,
+    billing_city: params.billingAddress.city,
+    billing_pincode: params.billingAddress.pincode,
+    billing_state: params.billingAddress.state,
+    billing_country: 'India',
+    billing_email: params.billingAddress.email,
+    billing_phone: params.billingAddress.phone,
+    shipping_is_billing: false,
+    shipping_customer_name: params.shippingAddress.fullName,
+    shipping_address: params.shippingAddress.address,
+    shipping_city: params.shippingAddress.city,
+    shipping_pincode: params.shippingAddress.pincode,
+    shipping_state: params.shippingAddress.state,
+    shipping_country: 'India',
+    shipping_email: params.shippingAddress.email,
+    shipping_phone: params.shippingAddress.phone,
+    order_items: params.orderItems.map((item) => ({
+      name: item.name,
+      sku: item.sku,
+      units: item.units,
+      selling_price: item.sellingPrice,
+      discount: item.discount || 0,
+      tax: item.tax || 0,
+    })),
+    payment_method: params.paymentMethod,
+    sub_total: params.subtotal,
+    length: Math.max(1, params.length || 15),
+    breadth: Math.max(1, params.breadth || 12),
+    height: Math.max(1, params.height || 10),
+    weight: Math.max(0.5, params.weightInKg || 0.5),
+  };
+
+  // 1. Create order in Shiprocket
+  const orderRes = await shiprocketFetch('/orders/create/adhoc', {
+    method: 'POST',
+    body: JSON.stringify(orderPayload),
+  });
+
+  const orderData = await orderRes.json().catch(() => ({}));
+  if (!orderRes.ok || !orderData?.shipment_id) {
+    throw new Error(
+      `Shiprocket order creation failed (${orderRes.status}): ${
+        orderData?.message || JSON.stringify(orderData?.errors || orderData)
+      }`
+    );
+  }
+
+  const shiprocketOrderId = String(orderData.order_id || '');
+  const shipmentId = String(orderData.shipment_id);
+
+  // 2. Assign AWB (with optional automatic preferred courier)
+  const awbBody: Record<string, any> = { shipment_id: Number(shipmentId) };
+  if (params.preferredCourierId) {
+    awbBody.courier_id = params.preferredCourierId;
+  }
+
+  const awbRes = await shiprocketFetch('/courier/assign/awb', {
+    method: 'POST',
+    body: JSON.stringify(awbBody),
+  });
+  const awbData = await awbRes.json().catch(() => ({}));
+  const awbCode = awbData?.response?.data?.awb_code;
+  const courierName = awbData?.response?.data?.courier_name;
+
+  if (!awbRes.ok || !awbCode) {
+    throw new Error(
+      `Shiprocket AWB assignment failed for shipment ${shipmentId}: ${
+        awbData?.message || awbData?.response?.data?.message || 'No AWB returned'
+      }`
+    );
+  }
+
+  // 3. Schedule Pickup (best-effort tracked with explicit pickupStatus & pickupError)
+  let pickupStatus = 'PENDING';
+  let pickupTokenNumber: string | undefined;
+  let pickupScheduledDate: string | undefined;
+  let pickupError: string | undefined;
+
+  try {
+    const pickupRes = await shiprocketFetch('/courier/generate/pickup', {
+      method: 'POST',
+      body: JSON.stringify({ shipment_id: [Number(shipmentId)] }),
+    });
+    const pickupData = await pickupRes.json().catch(() => ({}));
+    if (pickupRes.ok && (pickupData?.pickup_status === 1 || pickupData?.response?.pickup_token_number)) {
+      pickupStatus = 'SCHEDULED';
+      pickupTokenNumber = pickupData?.response?.pickup_token_number
+        ? String(pickupData.response.pickup_token_number)
+        : undefined;
+      pickupScheduledDate = pickupData?.response?.pickup_scheduled_date || new Date().toISOString();
+    } else {
+      pickupStatus = 'FAILED';
+      pickupError = pickupData?.message || 'Pickup scheduling returned non-success status';
+    }
+  } catch (err: any) {
+    pickupStatus = 'FAILED';
+    pickupError = err?.message || 'Pickup request failed';
+  }
+
+  // 4. Generate Shipping Label (optional URL if supported by courier)
+  let labelUrl: string | undefined;
+  try {
+    const labelRes = await shiprocketFetch('/courier/generate/label', {
+      method: 'POST',
+      body: JSON.stringify({ shipment_id: [Number(shipmentId)] }),
+    });
+    const labelData = await labelRes.json().catch(() => ({}));
+    if (labelRes.ok && labelData?.label_url) {
+      labelUrl = String(labelData.label_url);
+    }
+  } catch {
+    // Label can be regenerated later from Admin panel
+  }
 
   return {
-    shipmentId: mockShipmentId,
+    shiprocketOrderId,
+    shipmentId,
     orderId: params.orderId,
-    awbCode: randomAwb,
-    courierName: 'Shiprocket / Blue Dart Air',
-    status: 'MANIFEST_GENERATED',
-    trackingUrl: `https://shiprocket.co/tracking/${randomAwb}`,
+    awbCode: String(awbCode),
+    courierName: String(courierName || 'Shiprocket Courier'),
+    status: 'AWB_ASSIGNED',
+    pickupStatus,
+    pickupTokenNumber,
+    pickupScheduledDate,
+    pickupError,
+    labelUrl,
+    trackingUrl: `https://shiprocket.co/tracking/${awbCode}`,
+    rawResponse: { orderData, awbData },
   };
 }
 
 /**
- * Queries real-time tracking progression for an AWB code
+ * Queries real-time Shiprocket tracking progression for an AWB code.
+ * Throws cleanly if API unavailable or credentials missing — NEVER fabricates scans.
  */
 export async function trackShipment(awbCode: string): Promise<TrackingResult> {
-  const token = await getShiprocketToken();
-
-  if (token) {
-    try {
-      const baseUrl = process.env.SHIPROCKET_BASE_URL || DEFAULT_BASE_URL;
-      const res = await fetch(`${baseUrl}/courier/track/awb/${awbCode}`, {
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const trackingData = data.tracking_data;
-        if (trackingData) {
-          return {
-            awbCode,
-            courierName: trackingData.courier_name || 'Blue Dart Express',
-            currentStatus: trackingData.current_status || 'In Transit',
-            expectedDate: trackingData.expected_date,
-            deliveredDate: trackingData.delivered_date,
-            scans: (trackingData.shipment_track_activities || []).map((s: any) => ({
-              date: s.date,
-              status: s.status,
-              activity: s.activity,
-              location: s.location,
-            })),
-          };
-        }
-      }
-    } catch {
-      // Fall through to mock progression
-    }
+  if (!awbCode) {
+    throw new Error('AWB tracking number is required.');
   }
 
-  // Resilient tracking progression fallback
+  const res = await shiprocketFetch(`/courier/track/awb/${encodeURIComponent(awbCode)}`, {
+    method: 'GET',
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(
+      `Unable to fetch live Shiprocket tracking (${res.status}): ${errText || 'API error'}`
+    );
+  }
+
+  const data = await res.json();
+  const trackingData = data?.tracking_data;
+  if (!trackingData) {
+    throw new Error(`No tracking records available yet for AWB ${awbCode}.`);
+  }
+
   return {
     awbCode,
-    courierName: 'Shiprocket / Blue Dart Express',
-    currentStatus: 'In Transit - Out for Delivery Today',
-    expectedDate: 'Today by 07:00 PM',
-    scans: [
-      {
-        date: new Date(Date.now() - 86400000).toLocaleString('en-IN'),
-        status: 'PICKED_UP',
-        activity: 'Package picked up from AESTHIQUE Studio Fulfillment Hub',
-        location: 'New Delhi Hub (Okhla)',
-      },
-      {
-        date: new Date(Date.now() - 43200000).toLocaleString('en-IN'),
-        status: 'IN_TRANSIT',
-        activity: 'Departed sorting facility via express air logistics',
-        location: 'Delhi Central Airport Sorting Hub',
-      },
-      {
-        date: new Date(Date.now() - 14400000).toLocaleString('en-IN'),
-        status: 'ARRIVED_AT_DESTINATION',
-        activity: 'Arrived at regional delivery hub',
-        location: 'Regional Distribution Center',
-      },
-      {
-        date: new Date(Date.now() - 3600000).toLocaleString('en-IN'),
-        status: 'OUT_FOR_DELIVERY',
-        activity: 'Out for delivery with courier delivery executive',
-        location: 'Destination Delivery Station',
-      },
-    ],
+    courierName: trackingData.courier_name || 'Shiprocket Courier',
+    currentStatus: trackingData.current_status || 'In Transit',
+    expectedDate: trackingData.expected_date || trackingData.etd,
+    deliveredDate: trackingData.delivered_date,
+    scans: (trackingData.shipment_track_activities || []).map((s: any) => ({
+      date: s.date,
+      status: s.status,
+      activity: s.activity,
+      location: s.location,
+    })),
   };
 }
